@@ -105,3 +105,19 @@ test('the engine: your speed over your group, averaged over 3 s, starting over w
     assert.equal(e.through(6000, null), null);
     assert.equal(e.through(7000, 1), 1, 'started over');
 });
+
+test('v0.74.2: a second bend the same way soon after is said too (each bend its own key)', async () => {
+    const {directorCalls} = await import('../pages/src/ds-data.mjs');
+    const on = {chime: true, voice: true};
+    const first = directorCalls({bend: {state: 'open', side: 'right', inS: 6, at: '100,200'}}).find(c => c.id === 'bend');
+    const second = directorCalls({bend: {state: 'open', side: 'right', inS: 6, at: '9100,4200'}}).find(c => c.id === 'bend');
+    assert.notEqual(first.key, second.key);
+    const lane = new Announcer({...BEND_LANE});
+    assert.ok(lane.offer(first, on, 0));
+    lane.offer(null, on, 3000);
+    assert.equal(lane.offer({...first, in: 2}, on, 3500), null, 'the same bend: not again');
+    lane.offer(null, on, 4000);
+    assert.ok(lane.offer(second, on, 5000), 'the next right bend, 5 s on');
+    // no place on the map: as before, the side alone
+    assert.equal(directorCalls({bend: {state: 'open', side: 'left', inS: 6}}).find(c => c.id === 'bend').key, undefined);
+});

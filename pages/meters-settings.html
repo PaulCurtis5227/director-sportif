@@ -75,6 +75,10 @@
                     <key>Max power:</key>
                     <input type="number" name="myPmaxW" min="300" max="2500" step="10" placeholder="4.5× FTP" style="--size: 5"/> W
                 </label>
+                <label title="The Grid's Power level says &quot;jump&quot; instead of a number when the power it asks for is over this share of your max power (never under your FTP). Riders with few matches: set it higher">
+                    <key>Jump over:</key>
+                    <input type="number" name="levelJumpPct" min="20" max="100" step="5" value="50" style="--size: 4"/> % of max power
+                </label>
             </form>
 
             <form id="calls" class="section tab" data-id="calls">

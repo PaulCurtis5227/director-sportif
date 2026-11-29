@@ -504,40 +504,6 @@ test('position: just after a gap opening it gives no advice while it reads your 
     assert.notEqual(r.ds.positionState, 'warming', 'advice again once filled');
 });
 
-test('cut the S from the route ahead: called ~10 s out, quiet once you are in it (2026-10-30)', async () => {
-    const {RouteAhead} = await import('../pages/src/route-ahead.mjs');
-    // 300 m straight, then an S of two opposite 75° bends of radius 20 m, then straight (x/y/z in cm, as Sauce traces)
-    const pts = [];
-    let x = 0, y = 0, a = 0;
-    for (let d = 0; d <= 700; d += 0.5) {
-        pts.push([x * 100, y * 100, 0]);
-        a += (d >= 300 && d < 326.2 ? 1 : d >= 326.2 && d < 352.4 ? -1 : 0) * 0.5 / 20;
-        x += Math.cos(a) * 0.5;
-        y += Math.sin(a) * 0.5;
-    }
-    const route = {zToAlt: z => z / 100, sections: [{}], curvePath: {nodes: [{index: 0}], trace: cb => pts.forEach(p => cb({stepNode: p, index: 0}))}};
-    const e = new MeterEngine({routeAhead: new RouteAhead(() => route)});
-    const tick = (k, d) => {
-        const me = rider(1, 0, 0, {self: true, wt: 10000 + k * 1000});
-        Object.assign(me.state, {routeId: 7, routeDistance: d, routeEnd: 700, laps: 0, speed: 36, altitude: 0, grade: 0});
-        return e.update([me]);
-    };
-    tick(0, 100);
-    await new Promise(r => setTimeout(r, 0));   // the route loads
-    const seen = [];
-    for (let k = 1; k <= 25; k++) {
-        const d = 100 + k * 10;   // 10 m a second
-        const out = tick(k, d);
-        seen.push([d, out.ds.sCurve]);
-    }
-    const first = seen.find(([, sc]) => sc);
-    assert.ok(first, 'called before the S');
-    assert.ok(first[0] >= 180 && first[0] <= 290, `first called at ${first[0]} m (the S starts at 300): ${JSON.stringify(first[1])}`);
-    assert.equal(first[1].s, true);
-    assert.ok(first[1].inS <= 10.5, `within 10 s (${first[1].inS})`);
-    assert.equal(seen.find(([d]) => d === 320)[1], null, 'in the S: no call');
-});
-
 test('a segment card\'s pacing reaches the call: the plan\'s words, through the engine', () => {
     const say = {id: 'card', state: 'pace-x-0', priority: 79, about: 'pace', say: 'go, 730', item: {kind: 'sprint'}};
     const e = new MeterEngine();

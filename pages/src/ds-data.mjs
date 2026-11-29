@@ -198,6 +198,22 @@ export const VOCAB = {
         ...COMMON,
         ok: {word: '', help: 'The power the ideal spot needs to stay with your group over 30 s: what the pack asks of anyone.'},
     },
+    // the two levels (PLAN §31, levels.mjs): silent tiles, no calls
+    level: {
+        ...COMMON,
+        inner: {word: '', help: 'On the best seat behind your wheel: wheel gap 2–4 m, in its line.'},
+        outer: {word: '', help: 'Still drafting, off the best seat: the bubble shows which way to it.'},
+        outside: {word: '', help: 'Out of the useful draft: too far back, too far aside, or past the danger line.'},
+        free: {word: '', help: 'No wheel, so no draft to keep: the best line is the cheapest, the inside of a bend ahead.'},
+        'no-wheel': {word: '', help: 'No wheel to sit behind.'},
+    },
+    powerLevel: {
+        ...COMMON,
+        ok: {word: '', help: 'The power that brings you to the best seat behind your wheel, against yours: the number is what to add or take off.'},
+        jump: {word: 'jump', help: 'The gap is growing past the danger line: more than you can ride steadily brings it back.'},
+        coast: {word: 'coast', help: 'Stop pedaling: drifting back slowly costs you least.'},
+        'no-wheel': {word: '', help: 'No wheel to sit behind.'},
+    },
     cda: {
         ...COMMON,
         model: {word: '', help: 'Your bike type × your size from the Zwift profile.'},
@@ -326,16 +342,17 @@ export function directorCalls(ds) {
     // a bend: the inside open (move over: it gains ground): "left / right in N" (v0.67.3; "move left / right" from v0.58.0, was "inside left / right"; the user,
     // 2026-11-06: say what to do). On the outside with no way in ('outside', was "stay close": a hold-the-wheel call, not a
     // steering one, the user) or already on the inside ('inside'): nothing to steer, no call (ds.bend keeps the state)
-    // a stretch that twists enough to steer a shorter line (engine sCurve): "cut the S in 5" (a hairpin: "cut the bend")
-    const sc = ds && ds.sCurve;
-    if (sc) out.push({id: 'bend', state: sc.s ? 'cut-s' : 'cut-bend', word: sc.s ? 'cut the S' : 'cut the bend',
-                      in: roundIn(sc.inS), for: null, priority: 46});
+    // ("cut the S / the bend", v0.51.0, went in v0.74.2: geometry only, it never weighed the draft lost; the user: "I was so
+    // annoyed with it I had to turn off the call")
     const b = ds && ds.bend;
     if (b && b.state === 'open') {
         // "right in 10" (v0.67.3, was "move right in 10"; the user, 2026-11-16: it read as start turning in 10, when the
         // count is to the bend: be over by then). Done (v0.67.2: moved over or the inside closed) counts on in the same
         // words and state: not said again
-        out.push({id: 'bend', state: `open-${b.side}`, word: b.side, in: roundIn(b.inS), for: null, priority: 45});
+        // key (v0.74.2): each bend its own call, so the next bend the same way is said too (the bend lane's same-words
+        // wait, 10 s, held "right" back for a second right bend)
+        out.push({id: 'bend', state: `open-${b.side}`, word: b.side, in: roundIn(b.inS), for: null, priority: 45,
+                  ...(b.at ? {key: `bend|open-${b.side}|${b.at}`} : {})});
     }
     // the feather you hold, for the steepest 30 s ahead. The name and the seconds, no "hold" (v0.46.1; the user,
     // 2026-10-26: "hold feather in 25 is hard to parse. Maybe just feather in 25"). "FEATHER now" outranks "jump in N"
@@ -481,6 +498,17 @@ export function buildData({me, ds}, {now = Date.now()} = {}) {
             demand: Number.isFinite(ds.demandW) ? {value: ds.demandW, state: 'ok', level: null,
                 pctFtp: ds.demandFtpW > 0 ? Math.round(ds.demandW / ds.demandFtpW * 100) : null} :
                 {value: null, state: common || 'none', level: null},
+            // where to sit and the power that gets you there (PLAN §31): alongM + = closer than the seat, sideM + = right
+            // with no wheel (free: alone, at the front, no draft) the line costs nothing: a bend's inside, else where you are
+            level: ds.level ? {value: ds.level.alongM, state: ds.level.free ? 'free' : ds.level.ring,
+                               level: ds.level.boxed ? 'alarm' : ds.level.ring === 'inner' ? 'good' : null,
+                               sideM: ds.level.sideM, alongM: ds.level.alongM, ring: ds.level.ring, boxed: ds.level.boxed,
+                               free: !!ds.level.free} :
+                {value: null, state: common || 'no-wheel', level: null},
+            powerLevel: ds.powerLevel && !common ? {value: ds.powerLevel.diffW, state: ds.powerLevel.word || 'ok', level: null,
+                                                    diffW: ds.powerLevel.diffW, targetW: ds.powerLevel.targetW,
+                                                    ...(ds.powerLevel.word ? {word: ds.powerLevel.word} : {})} :
+                {value: null, state: common || 'no-wheel', level: null},
             // no "low" / "empty" in the finish (v0.72.2; the user, 2026-11-26: "The last thing I want to hear near the end
             // of a sprint is empty. It's not like I didn't know"): the number stays
             frc: ds.frc ? {value: Math.max(0, ds.frc.leftJ) / 1000,

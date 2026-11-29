@@ -224,13 +224,32 @@ export function withSpeeds(pts, {vFlat, power, massKg, cda, crr, bodyKg, vNow = 
     const model = {massKg, cda, crr};
     const P = Math.max(Number.isFinite(power) ? power : 0, MIN_WKG * (bodyKg || massKg - 8));
     const g = smoothGrades(pts);
-    return pts.map((p, i) => {
+    const out = pts.map((p, i) => {
         if (g[i] > CLIMB_FROM) return {...p, v: Math.min(v0, speedAt(P, g[i], model))};
         let v = g[i] <= DESCENT_FROM ? Math.max(v0, speedAt(P, g[i], model)) : v0;
         if (Number.isFinite(vNow) && p.d <= NOW_M) v = Math.max(v, vNow);
         return {...p, v};
     });
+    // speeding up takes road (v0.72.3; the 2026-11-27 volcano top: off a 10% wall at 8 km/h the easing last 50 m read at
+    // your 26 km/h flat speed, "top in 6" with 13 s to go): from your speed now, no faster than your effort accelerates
+    // you there (no draft), between ACCEL_MIN and ACCEL_MAX
+    if (Number.isFinite(vNow) && vNow > 0) {
+        let prevV = vNow, prevD = 0;
+        for (let i = 0; i < out.length; i++) {
+            const dd = out[i].d - prevD;
+            if (out[i].v > prevV && dd > 0) {
+                const f = P / Math.max(prevV, 1) - 0.5 * RHO * cda * prevV * prevV - massKg * G * (crr + g[i]);
+                const a = Math.min(ACCEL_MAX, Math.max(ACCEL_MIN, f / massKg));
+                out[i] = {...out[i], v: Math.min(out[i].v, Math.sqrt(prevV * prevV + 2 * a * dd))};
+            }
+            prevV = out[i].v;
+            prevD = out[i].d;
+        }
+    }
+    return out;
 }
+export const ACCEL_MIN = 0.2;   // m/s²: speeding up ahead at least this (a group's draft, a harder push)
+export const ACCEL_MAX = 1.0;   // ...and at most this
 
 /*
  * Seconds to ride dM along the road ahead (pts with v, from withSpeeds; d = m from you): the line, a banner. Past the
@@ -270,6 +289,29 @@ export function routeSections(r) {
         Number.isFinite(x.start) && Number.isFinite(x.end))
         .map(x => ({roadId: x.roadId, reverse: !!x.reverse, start: x.start, end: x.end, leadin: !!x.leadin}));
     return list.length ? {sections: list, laps: !!r.supportedLaps} : null;
+}
+
+/*
+ * The loader for RouteAhead from Sauce's common.mjs ({getRoute, getWorldList, zToAltitude}): the route object with
+ * zToAlt added (the world's z -> altitude, as Sauce computes your altitude), so routeProfile traces the road's curve
+ * every TRACE_STEP_M. v0.72.3 (2026-11-27 volcano, the user: "the top prediction time was off by a long ways"):
+ * without it the window got Sauce's per-node profile (nodes ~58 m apart): the Volcano KOM's 110 m 10% wall read as
+ * already at the top 25 m on, "top in 15" counted at your flat speed while the top was 58 s away, then "top in 13"
+ * 95 m past a top 21 m away. The traced profile, used by every replay since v0.15.0, never reached the window.
+ * No world meta (or no zToAltitude): the route as Sauce gives it (per-node).
+ */
+export function sauceRouteLoader({getRoute, getWorldList, zToAltitude}) {
+    return async routeId => {
+        const r = await getRoute(routeId, {prelude: 'leadin'});
+        if (!r || typeof zToAltitude !== 'function' || typeof getWorldList !== 'function') return r;
+        let meta = null;
+        try {
+            meta = (await getWorldList()).find(x => x && x.courseId === r.courseId) || null;
+        } catch {
+            meta = null;
+        }
+        return meta ? {...r, zToAlt: z => zToAltitude(meta, z)} : r;   // a copy: Sauce caches its route objects
+    };
 }
 
 /*

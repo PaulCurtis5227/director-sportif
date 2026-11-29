@@ -62,9 +62,9 @@
  *   bend          a bend ahead (engine/bend-live.mjs bendCue, from the Data Tap; v0.40.0): {state: 'open' (the inside
  *                 is open: moving over gains ground) | 'outside' (you're on the outside, no way in) | 'inside' (on the
  *                 inside already; v0.58.0, from your place on the road, so alone too), side ('left' |
- *                 'right', the bend's way), inS, moveM, gainM, lossM} or null; the same state two ticks running
- *   sCurve        a stretch ahead that twists enough to steer a shorter line (route-ahead.mjs curvyStretch, your route's
- *                 geometry; v0.51.0): {inS, turnDeg (over 100 m), s (bends both ways), dirt} or null; replaces bend
+ *                 'right', the bend's way), inS, moveM, gainM, lossM, at (the bend's start on the map, "x,y" cm:
+ *                 each bend its own call, v0.74.2)} or null; the same state two ticks running. (v0.51.0's sCurve,
+ *                 "cut the S / the bend" from geometry alone, went in v0.74.2: it never weighed the draft lost)
  *   anvil         the anvil you hold (v0.72.0), for the 15 s ahead that drops the most: {state ready / fire / wait, dropM, inS}
  *   feather       the feather power-up you hold, for the steepest 30 s ahead (engine/powerup-cue.mjs featherCue, from
  *                 the Data Tap; v0.41.0): {state: 'ready' | 'fire', inS (to the steepest part), grade} or null
@@ -142,7 +142,7 @@ import {MoveUpCoach, SprintCoach, IntermediateCoach, NudgeCoach, decelAt, ftpKic
     from './engine/director.mjs';
 import {predictedCap, crowdingCue} from './engine/draft-live.mjs';
 import {featherCue, FeatherPick, anvilCue, AnvilPick} from './engine/powerup-cue.mjs';
-import {withSpeeds, secsAlong, curvyStretch, S_CURVE} from './route-ahead.mjs';
+import {withSpeeds, secsAlong} from './route-ahead.mjs';
 import {pacingCue, climbAhead, ClimbClock} from './engine/pacing-cue.mjs';
 import {DraftlessWatch} from './draftless.mjs';
 import {WheelPick} from './wheel-pick.mjs';
@@ -157,6 +157,7 @@ import {BIKE_LENGTH_M} from './ds-data.mjs';
 import {BurritoWatch} from './burrito.mjs';
 import {TeamHrWatch, isTeammate, teamTag} from './team-hr.mjs';
 import {aroundYou} from './outcome.mjs';
+import {positionLevel, freeLevel, PowerLevel, gradeAlong} from './levels.mjs';
 
 const STEP_KEEP_S = 10;   // the way out of a block stays the same side this long
 const STEP_SWITCH_S = 2;  // ...and changes only when that side has been taken this long in a row (v0.66.0)
@@ -355,6 +356,7 @@ export class MeterEngine {
         this.anvilPick = new AnvilPick();       // the anvil's the same (v0.72.0)
         this.climbClock = new ClimbClock();   // how long you've been climbing ("over top" only after a real climb)
         this.wheelPick = new WheelPick();
+        this.powerLevel = new PowerLevel();   // PLAN §31: the power that gets you to the seat (levels.mjs)
         this.dangleWatch = new DangleWatch();   // last of your group, the wheel opening: "close up" earlier (v0.61.0)   // your wheel: in line, or up to 1 m aside (v0.60.1)
         this.draftlessWatch = new DraftlessWatch();   // you get no draft at all (a TT bike, a time trial): pack calls off
         this.bendLast = null;                 // the bend cue's state last tick (called once it holds two ticks)
@@ -422,6 +424,7 @@ export class MeterEngine {
             this.offBackFrom = null;
             this.dangleWatch.reset();
             this.wheelPick.reset();
+            this.powerLevel.reset();
             this.position.reset();
             this.posQuietWt = null;
             this.posGapOn = false;
@@ -693,6 +696,10 @@ export class MeterEngine {
         // a bend ahead (yours only): take the inside when it pays (bend-live.mjs bendCue)
         let bend = null;
         this.bendDebug = null;   // research: what the bend finder saw this tick (research/2026-11-13/bend-late.mjs)
+        // the position level's seat in a bend (PLAN §31: the seat moves where it pays, slow hairpins and dirt included):
+        // bendCue's move inward (road saved against the draft lost; alone nothing is lost), held through the bend
+        const laneHere = (s.roadPosition ?? 0) / UNIT_PER_M * (s.reverse ? -1 : 1);
+        if (this.levelBend && !(s.worldTime < this.levelBend.until && this.levelBend.roadKey === `${s.roadId}|${s.reverse ? 1 : 0}`)) this.levelBend = null;
         const self3 = this.bendMap.self;
         if (!(me.self && !settling && v > 5)) this.bendRun = null;   // no bend calls now: a called one's countdown ends too
         if (me.self && !settling && v > 5 && self3.length >= 3) {
@@ -722,9 +729,18 @@ export class MeterEngine {
                     if (!b) { b = x; lat = l; cue = c; }
                     if (c.state) { b = x; lat = l; cue = c; break; }
                 }
+                // research: every bend ahead found (research/2026-11-28/s-curves.mjs counts the road's chances)
+                this.bendsAhead = fromMap ? candidates.map(x => ({startM: x.startM, endM: x.endM, angleDeg: x.angleDeg, right: x.right,
+                                                                   xy: (onMapAhead.pts.find(p => p.d >= x.startM) || {}).xy ?? null})) : null;
                 this.bendDebug = {startM: b ? b.startM : null, deg: b ? b.angleDeg : null, cue: cue.state, toEdge: lat ? lat.toEdge : null, room: lat ? lat.room : null, gainM: cue.gainM,
                                   startXY: b && fromMap ? (onMapAhead.pts.find(p => p.d >= b.startM) || {}).xy ?? null : null, apexXY: b && fromMap ? (onMapAhead.pts.find(p => p.d >= (b.startM + b.endM) / 2) || {}).xy ?? null : null};
                 const key = cue.state ? `${cue.state}-${b.right ? 'right' : 'left'}` : null;
+                if (b && v > 0 && (cue.state === 'open' && cue.moveM > 0 || cue.state === 'inside' && this.levelBend && this.levelBend.right === !!b.right)) {
+                    // open: the seat that far toward the inside; inside (already there, after an open): the seat is you
+                    const seat = cue.state === 'open' ? laneHere + (b.right ? 1 : -1) * cue.moveM : laneHere;
+                    this.levelBend = {right: !!b.right, seatLane: seat, until: s.worldTime + Math.max(0, b.endM) / v * 1000,
+                                      roadKey: `${s.roadId}|${s.reverse ? 1 : 0}`};
+                }
                 // how far toward the bend's inside you are (m): roadPosition + = your right on a road ridden forward
                 const inward = b && Number.isFinite(s.roadPosition) ? s.roadPosition / UNIT_PER_M * (s.reverse ? -1 : 1) * (b.right ? 1 : -1) : null;
                 // a new bend: the same call again, but the bend start jumped further away (the last one is behind you)
@@ -750,7 +766,7 @@ export class MeterEngine {
                 const enoughTime = this.bendShown || (v > 0 && b && b.startM / v >= BEND_MIN_WARN_S);
                 if (key && key === this.bendLast && !calledBefore && enoughTime && !(this.bendMoved && this.bendMoved.done && cue.state === 'open')) {
                     bend = {state: cue.state, side: b.right ? 'right' : 'left', inS: b.startM / v,
-                            moveM: cue.moveM, gainM: cue.gainM, lossM: cue.lossM};
+                            moveM: cue.moveM, gainM: cue.gainM, lossM: cue.lossM, at: startXY ? startXY.map(Math.round).join(',') : null};
                 }
                 // a called bend counts down to 0 at its start (v0.67.2; 2026-11-15 video, the user: "Turn count down seemed
                 // to hit 0 at apex": "move right in 10, 10, 8, 7, 6, 4", the call gone with ~5 s left (moved over, or the
@@ -781,21 +797,6 @@ export class MeterEngine {
                 if (bend && liveXY && !this.bendsCalled.some(x => near(x.xy, liveXY))) this.bendsCalled.push({xy: liveXY, wt: s.worldTime, live: true});
                 this.bendLast = key;
                 this.bendShown = !!bend;
-            }
-        }
-        // cut the S: a stretch ahead that twists enough for a steered line to pay (route-ahead.mjs curvyStretch, from the
-        // route's own geometry, traced every 5 m): dirt from S_CURVE.dirtDeg, pavement from paveDeg. It replaces the bend call.
-        let sCurve = null;
-        if (me.self && !settling && v > 5 && aheadFrom === 'route' && roadAhead) {
-            const rough = x => x === 'dirt' || x === 'gravel';
-            const run = this.roadMap ? this.roadMap.ahead(s, S_CURVE.toM + S_CURVE.winM, this.routeAhead ? this.routeAhead.sections(s) : null) : null;
-            const roughAt = (a, b) => !!run && rough(run.surface) && run.inM <= b && (run.open || run.inM + run.lengthM >= a);
-            const c = curvyStretch(roadAhead, (a, b) => (roughAt(a, b) ? S_CURVE.dirtDeg : S_CURVE.paveDeg));
-            const inS = c ? secsAlong(roadAhead, c.startM, vAhead) : null;
-            if (c && inS != null && inS <= S_CURVE.callS) {
-                sCurve = {inS, turnDeg: Math.round(c.turnDeg), s: c.s, dirt: roughAt(c.startM, c.endM)};
-                bend = null;
-                this.bendRun = null;   // the S call takes over (a hidden countdown came back after it, v0.67.2)
             }
         }
         // the feather you hold: at the steepest 30 s ahead
@@ -841,6 +842,33 @@ export class MeterEngine {
         const h0 = this.laneHist[0], h1 = this.laneHist.at(-1);
         const laneV = h0 && h1 && h1.wt - h0.wt >= 500 ? (h1.lane - h0.lane) / ((h1.wt - h0.wt) / 1000) : 0;
         const stepNow = !settling && L.size >= 2 && blk.blocked && !blk.beside ? this.stepFor(entries, me) : null;
+        // the two levels (PLAN §31, levels.mjs): behind the picked wheel, in a group, with draft to be had
+        const levelOn = !settling && L.size >= 2 && !draftless && !!inline && this.gapSource !== 'none';
+        // the seat sideways: the wheel's line, or in a bend where the inside pays, that line (above, levelBend). No wheel
+        // (alone, at the front, no draft): nothing to lose, so where you are or a bend's inside (the user, 2026-11-28:
+        // "When I am alone there is no cost, when I am at the front of the pack there is no cost")
+        const bendSideM = this.levelBend ? laneNow - this.levelBend.seatLane : null;   // you right of the bend's seat
+        const level = levelOn ? positionLevel({gap: inline.gap, sideM: bendSideM ?? -inline.lane / UNIT_PER_M * (s.reverse ? -1 : 1)},
+                                              {boxShare: sit && sit.box ? sit.box.share : 0, bend: bendSideM != null}) :
+            me.self && !settling && v > 5 ? freeLevel(bendSideM) : null;
+        let powerLevel = null;
+        if (me.self) {
+            const lead = leads(entries), mine = lead.get(me), riders = [];
+            if (Number.isFinite(mine)) {
+                for (const o of entries) {
+                    if (o === me || !o.state || o.state.roadId !== s.roadId || !!o.state.reverse !== !!s.reverse) continue;
+                    const x = lead.get(o);
+                    if (!Number.isFinite(x) || x - mine < -5 || x - mine > 70) continue;
+                    riders.push({id: o.athleteId, x: x - mine, v: (o.state.speed || 0) / 3.6,
+                                 lat: ((o.state.roadPosition ?? 0) - (s.roadPosition ?? 0)) / UNIT_PER_M * (s.reverse ? -1 : 1)});
+                }
+            }
+            // its history runs every tick (the prediction reads the last 2 s); the number only with a level
+            const pl = this.powerLevel.update({wt: s.worldTime, v, power, massKg: model.massKg, lat: laneNow,
+                                               wheelId: levelOn ? inline.id : null, riders, gradeAt: gradeAlong(roadAhead),
+                                               ftpW: fit.ftpW, pMaxW: fit.pMaxW, frcLeftJ: frc ? frc.leftJ : null, jumpPct: fit.jumpPct});
+            powerLevel = levelOn ? pl : null;
+        }
         const ds = {
             ts: s.worldTime,
             gapM: inline ? inline.gap : null,
@@ -880,7 +908,7 @@ export class MeterEngine {
             moveUp: climb && climb.state ? {state: climb.state, secs: climb.secs, priority: climb.priority, source: aheadFrom} : null,
             ahead: aheadFrom,
             nudge: nudge && nudge.state ? {state: nudge.state, priority: nudge.priority} : null,
-            surfaceW, surfaceId: surface || null, surfaceAhead, pacing, bend, sCurve, feather, anvil, bridge: bridgeCall,
+            surfaceW, surfaceId: surface || null, surfaceAhead, pacing, bend, feather, anvil, bridge: bridgeCall,
             burrito,
             flyer: flyer ? {riders: flyer.riders, gapS: flyer.gapS, gapM: flyer.gapM, say: flyer.say} : null,
             teamHr: me.self && this.raceFor(me) === true ? this.teamHrWatch.update(entries, me, s.worldTime) : null,
@@ -914,6 +942,8 @@ export class MeterEngine {
             // before a climb your spot near the front is the plan: no "sit in" against "hold spot" (v0.60.1, 2026-11-07 1:13:14)
             positionState: offBack ? 'off-back' : pos.state === 'sit-in' && climb && climb.state ? 'good' : pos.state,
             demandW,
+            level,
+            powerLevel,
             throughKmh,
             demandFtpW: (me.self ? (this.fitnessFor(me) || {}).ftpW : null) || (me.athlete && me.athlete.ftp) || null,
             packState: settling ? 'settling' : packCostState(sit, L),

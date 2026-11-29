@@ -577,3 +577,46 @@ html[data-theme="transparent-dark"] #content.control {
 .caffecter-link { margin-top: 1em; padding-top: 0.6em; border-top: 1px solid rgba(255, 255, 255, 0.15); }
 .caffecter-link .link-row { display: flex; gap: 0.6em; align-items: center; flex-wrap: wrap; margin-top: 0.4em; }
 .caffecter-link .link-code { font-size: 1.8em; font-weight: bold; letter-spacing: 0.12em; margin: 0.3em 0; user-select: all; }
+
+/* ----- the two levels (PLAN §31 step 4, level-tiles.mjs): drawings in place of the number, sized in em ----- */
+.tile.graphic .reading {
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.15em;
+}
+.tile .level-pos { width: 5em; height: 5em; }
+.tile.large .level-pos { width: 7em; height: 7em; }
+.tile.small .level-pos { width: 3.6em; height: 3.6em; }
+.tile .level-tube { width: 1.25em; height: 5em; }
+.tile.large .level-tube { width: 1.75em; height: 7em; }
+.tile.small .level-tube { width: 0.9em; height: 3.6em; }
+.tile .level-diff {
+    font-weight: 800;
+    font-size: 1.1em;
+    line-height: 1.2;
+    min-height: 1.2em;
+    min-width: 2.6em;
+    white-space: nowrap;
+}
+.tile.large .level-diff { font-size: 1.6em; }
+.tile.small .level-diff { font-size: 0.8em; }
+.tile .level-diff.jump { color: #ffa23a; }
+.tile .level-diff.coast { color: #7cc4ff; }
+.tile svg.level-pos, .tile svg.level-tube { overflow: visible; filter: drop-shadow(0 0 0.04em #000); }
+.lv-frame { fill: none; stroke: #ffffff22; stroke-width: 0.06; }
+.lv-outer { fill: #ffffff0d; stroke: #ffffff66; stroke-width: 0.08; }
+.lv-inner { fill: #ffffff10; stroke: #ffffffaa; stroke-width: 0.08; }
+.lv-inner.on { fill: #3ccf6e40; stroke: #3ccf6e; }
+.lv-danger { stroke: #ff8a3d; stroke-width: 0.1; stroke-dasharray: 0.3 0.25; }
+.lv-wheel { stroke: #c9c9c9; stroke-width: 0.42; stroke-linecap: round; }
+.lv-cross { stroke: #ffffff55; stroke-width: 0.05; }
+.lv-bubble, .lv-dot { fill: #f2f2f2; stroke: #00000088; stroke-width: 0.06; }
+.lv-arrow { fill: #f2f2f2; }
+.lv-bubble.boxed, .lv-arrow.boxed { fill: #ff5a4f; }
+.lv-dot.jump { fill: #ffa23a; }
+.lv-dot.coast { fill: #7cc4ff; }
+.lv-tube { fill: #ffffff0d; stroke: #ffffff66; stroke-width: 0.08; }
+.lv-tube-mid { fill: #3ccf6e30; stroke: #3ccf6e; stroke-width: 0.06; }
+svg.gray .lv-outer, svg.gray .lv-inner, svg.gray .lv-tube { fill: #ffffff06; stroke: #ffffff33; }
+svg.gray .lv-wheel, svg.gray .lv-danger, svg.gray .lv-tube-mid { stroke: #ffffff22; }
+svg .hidden { display: none; }

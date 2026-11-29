@@ -60,8 +60,7 @@ export const CALL_TYPES = [
     {id: 'pacing', label: 'Climb pacing', hint: 'a steep part ahead (when and how long), the top of the climb close',
      tones: [600, 800]},
     {id: 'bend', label: 'Bends', hint: 'their own lane (v0.57.0): every bend, not held back by the other calls. A bend ahead: "right in 6" (be on the right by the bend, 6 s on) when the inside is open and moving over ' +
-     'gains ground (after the draft it costs); nothing when you are on the inside already or stuck outside; alone and in the finish too (v0.58.0); ' +
-     '"cut the S" / "cut the bend" before a stretch that twists enough to steer a shorter line (dirt S curves most)',
+     'gains ground (after the draft it costs); nothing when you are on the inside already or stuck outside; alone and in the finish too (v0.58.0)',
      tones: [700, 940]},
     {id: 'join', label: 'Join the race', hint: 'a race you signed up for is about to start and you are not in it yet (warming up on a ' +
      'free ride): "join in 3 minutes", 2, 1, "join now: 30 seconds"; still riding an earlier event: "next event in 3 minutes" … ' +
@@ -355,7 +354,7 @@ export class Announcer {
             return null;
         }
         if (!delivery || (!delivery.chime && !delivery.voice)) return null;
-        const key = `${call.id}|${call.state}`;
+        const key = call.key || `${call.id}|${call.state}`;   // a call may name itself (v0.74.2: each bend its own)
         if (key === this.lastKey) return null;
         // the finish's calls follow each other ("top ten", "jump in 20", "you can go", "dig in"): only the same one
         // waits repeatS (2026-10-25: "jump in" would have held "you can go" back 30 s); every other type waits as a type

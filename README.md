@@ -38,6 +38,13 @@ Each shows a number, and a word under it when there's something to do ("back off
 - **Tuck**: the speed still needed for a supertuck; **Tuck drag**: your drag in the tuck against coasting.
 - **Surface**: the watts the road under you costs your tires beyond pavement (wood, dirt, cobbles…).
 - **FRC**: your reserve above FTP, from your power ("low", "empty").
+- **Position level** and **Power level** (new, drawings, never spoken): where to sit and the power that gets you
+  there. Position level: the bubble is you, the cross the best seat behind your wheel (wheel gap 3–4 m, in its line),
+  forward is up; the inner ring turns green on the seat, the outer ring is still drafting, its dashed edge the danger
+  line (half the draft); red in the wheel's box, gray with no wheel. Power level: the dot is your power against what
+  gets you to the seat, more power drives it up; under it what to add or take off (+30 / −40), "jump" when the gap
+  grows past the danger line, "coast" to drift back. "Jump" starts at a share of your max power (settings, You tab:
+  Jump over, 50%; never under your FTP).
 - **Director**: the one call to act on now. Plus a word slot per meter, and power, speed, draft, cadence, heart rate
   and grade.
 
@@ -61,8 +68,8 @@ windows always show it. Times are in seconds, never meters.
 - **The race card** for the route you're racing: "sprint in 70", "sprint line in 25", "use VAN in 35", your notes.
 - **Segment cards**: from a card with a plan ([caffecter.com](https://www.caffecter.com/members/segment.html), members' beta), "go in 10", then the plan's own words at each effort ("go, 730", "empty it"). In an event on the card's route, when you contest the segment, and in a free ride on any route that reaches it: there each pass records itself as a short file (setting Record segment passes), and a U-turn card calls the turn. Set your lead times on the Calls tab: about 1.5 s to react, plus how long your U-turn button takes. Hear the voice later than the window shows a call (earbuds, a mixer, Bluetooth)? Set **Audio delay** on the Calls tab (1 for a second; negative, say -0.5, if the spoken numbers come out too low): spoken countdowns then say the number you'll have when you hear it. A standing-start card says "stop" at its spot; wait there (brakes on) and it says "go" when the riders coming up behind will meet you at the banner, or "wait" with nobody coming. Advice only: the turn and the jump are yours.
 - **The road**: "dirt in 15 for 40"; in a race, "supertuck in 6" while you gain speed and "coast" when you're fast enough to supertuck; bends: "left in 6" (be on the left by the bend, 6 s on) when the
-  inside is open and moving over gains ground (alone too, and in the finish), nothing when you're on the inside already; "cut the S in 5" before
-  a stretch that twists enough for a steered line to pay (on your route: dirt S curves most, where the best line gains 4–6 m).
+  inside is open and moving over gains ground after the draft it costs (alone too, and in the finish), nothing when you're on the
+  inside already; each bend its own call, so two bends the same way are both said.
 - **Which calls you hear** is yours, call by call, on the Calls tab (a chime, the voice, both or neither). A fresh install
   doesn't speak "ease off", "drop back", being passed or "group shattering": they stay on screen, and the Wheel gap tile
   turns red when you push into the wheel ahead (green in the good seat, 3–4 m; yellow under 2 m or past 6 m).

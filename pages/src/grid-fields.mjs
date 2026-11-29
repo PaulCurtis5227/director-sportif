@@ -17,6 +17,7 @@ import {meterFields, KMH_PER_MPH} from './meter-fields.mjs';
 import {VOCAB, wordOf} from './ds-data.mjs';
 import {rangeLevel, shownNumber} from './tiles.mjs';
 import {callWords} from './calls.mjs';
+import {levelFields} from './level-tiles.mjs';
 
 /* Field id -> the meter in the data object it reads (for the meter's own level). */
 export const METER_OF = {
@@ -166,7 +167,7 @@ function basicFields({imperial}) {
 export function gridGroups(opts = {}) {
     const meters = meterFields(opts).map(f => ({...f, meter: METER_OF[f.id] || null}));
     return [
-        {title: 'Director Sportif', fields: meters},
+        {title: 'Director Sportif', fields: [...meters, ...levelFields()]},
         {title: 'Words', fields: [allWordsField(), ...wordFields()]},
         {title: 'Basics', fields: basicFields(opts)},
     ];

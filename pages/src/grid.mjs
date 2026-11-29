@@ -15,6 +15,7 @@ import {CHANNEL, DATA_VERSION} from './ds-data.mjs';
 import {gridGroups, slotView, GRID_DEFAULT_TILES} from './grid-fields.mjs';
 import {MAX_COLUMNS, cleanTiles, fieldCatalog, fitKey, layout} from './tiles.mjs';
 import {setStyles, windowFitter, tileEl, initTileEditor} from './window-ui.mjs';
+import {LevelDrawing, PowerDrawing} from './level-tiles.mjs';
 
 const doc = document.documentElement;
 export const STALE_MS = 5000;        // no tick for this long: the Director Sportif window is gone
@@ -62,12 +63,20 @@ export async function main() {
         content.append(el);
         const field = byId.get(tile.field);
         if (field && field.wrap) el.classList.add('wrap');   // All words: several words, wraps instead of widening
+        // the two levels (PLAN §31): a drawing in place of the number
+        let drawing = null;
+        if (field && field.graphic) {
+            el.classList.add('graphic', `graphic-${field.graphic}`);
+            const reading = el.querySelector('.reading');
+            reading.replaceChildren();
+            drawing = field.graphic === 'level' ? new LevelDrawing(reading) : new PowerDrawing(reading);
+        }
         el.addEventListener('mouseenter', () => {
             try {
                 el.title = (typeof field.tooltip === 'function' ? field.tooltip() : field.tooltip) || field.longName || '';
             } catch (e) { el.title = field.longName || ''; }
         });
-        return {tile, field, el, key: el.querySelector('.key'), value: el.querySelector('.value'),
+        return {tile, field, el, drawing, key: el.querySelector('.key'), value: el.querySelector('.value'),
                 unit: el.querySelector('.unit'), word: el.querySelector('.label'), last: {}};
     });
     if (!slots.length) {
@@ -84,6 +93,10 @@ export async function main() {
         for (const s of slots) {
             const v = slotView(s.field, s.tile, data);
             set(s.key, 'textContent', v.key, s, 'key');
+            if (s.drawing) {
+                s.drawing.set(data && data.meters ? data.meters[s.field.meter] || null : null);
+                continue;
+            }
             set(s.value, 'textContent', v.value, s, 'value');
             set(s.unit, 'textContent', v.unit, s, 'unit');
             set(s.word, 'textContent', v.word, s, 'word');

@@ -116,7 +116,8 @@
  * the finish line (meter-engine finishType: Sauce remainingType route, restarting each lap; 2026-10-09 checked). No draft on a
  * wheel (draftless) = a TT frame for the tuck, whatever the bike setting (the Hanzo, 2026-10-30). Pack cost priced
  * with your pavement Crr: on dirt it read ~4x (a tight spot 96 W vs 22), dragging Holding ~75 W low (dirt-crr.mjs). "cut the S in N" / "cut the bend" (bend call; route-ahead.mjs curvyStretch
- * on the route traced every 5 m: dirt 90°+ per 100 m, pavement 120°+; curve-line.mjs: dirt S curves +2 m, the best line 4–6 m).
+ * on the route traced every 5 m: dirt 90°+ per 100 m, pavement 120°+; curve-line.mjs: dirt S curves +2 m, the best line 4–6 m)
+ * went in v0.74.2 (geometry only, it never weighed the draft lost).
  * v0.52.0 (2026-10-31 Tour of Watopia stage 4 marks): "group shattering" needs a quarter of the riders ahead leaving, the
  * nearest within 15 m, seen twice in 10 s (ride-away.mjs: 4 of 5 marked calls were bad); the distance to the finish from
  * Zwift's own progress when Sauce has none (progress-left.mjs): finish calls, "1.5 km to go" and Finish in the race index
@@ -227,7 +228,7 @@ import {engineCall, engineCalls, Announcer, BEND_LANE, CALL_TYPES, deliveryGridH
     from './calls.mjs';
 import {buildData, CHANNEL} from './ds-data.mjs';
 import {allWords} from './grid-fields.mjs';
-import {RouteAhead} from './route-ahead.mjs';
+import {RouteAhead, sauceRouteLoader} from './route-ahead.mjs';
 import {RaceCards, cardEntries, loadEntry, importCard} from './race-cards-live.mjs';
 import {SegmentCards} from './segment-live.mjs';
 import {CaptureRecorder} from './capture.mjs';
@@ -250,7 +251,7 @@ import {JoinWatch, ServerClock, upcomingSignups, wordsBeforeNumber} from './join
 import {SwapCoach, goSOf} from './swap.mjs';
 import {DeckSwap, DECK_SWAP_KEY} from './deck-swap.mjs';
 
-export const DS_VERSION = '0.72.2';
+export const DS_VERSION = '0.74.2';
 const SEGMENT_TAIL_S = 15;   // a pass's recording runs this long past the line
 const RESULT_TRIES = 4, RESULT_WAIT_MS = 3000;   // your result: asked up to 4 times, 3 s apart, when the recording stops
 // Zwift's event types with race physics (Sauce src/stats.mjs eventRaceTypes)
@@ -321,6 +322,7 @@ export const SETTING_DEFAULTS = {
     myFtpW: null,        // empty: your Zwift profile's FTP
     myFrcKJ: 15,
     myPmaxW: null,       // empty: 4.5 × FTP (the bridge plan's ceiling as FRC goes)
+    levelJumpPct: 50,    // the power level's "jump": over this % of max power (never under FTP; PLAN §31)
     autoRecordEvents: false,   // record every event you join (capture format); you turn it on
     recordAlways: false,       // and record all the time outside events (a file per free ride; you turn it on)
     recordSegments: true,      // a segment card in a free ride records each pass, a short file of its own, if nothing's recording
@@ -638,13 +640,16 @@ export async function main() {
         // Road surfaces from Zwift's map (dirt, wood, brick… roll slower than pavement)
         roadMap,
         // Your route ahead, from Sauce's route data (as its elevation window builds it): climbs seen alone, from the start
-        routeAhead: new RouteAhead(routeId => Common.getRoute(routeId, {prelude: 'leadin'})),
+        // (traced every 5 m with your world's altitude: sauceRouteLoader; v0.72.3)
+        routeAhead: new RouteAhead(sauceRouteLoader({getRoute: (id, o) => Common.getRoute(id, o), getWorldList: () => Common.getWorldList(),
+                                                     zToAltitude: (m, z) => Common.zToAltitude(m, z)})),
         // The race card for your event's route, with your plan from the settings window
         raceCards,
         // Your FTP and FRC for the FRC meter (settings; FTP from your Zwift profile when not set)
         fitnessFor: me => ({ftpW: Number(settings.myFtpW) > 0 ? Number(settings.myFtpW) : me.athlete && me.athlete.ftp,
                             frcJ: (Number(settings.myFrcKJ) > 0 ? Number(settings.myFrcKJ) : 15) * 1000,
-                            pMaxW: Number(settings.myPmaxW) > 0 ? Number(settings.myPmaxW) : null}),
+                            pMaxW: Number(settings.myPmaxW) > 0 ? Number(settings.myPmaxW) : null,
+                            jumpPct: Number(settings.levelJumpPct) > 0 ? Number(settings.levelJumpPct) / 100 : null}),
     });
     // the engine's watch as it is when asked (never a copy kept from now: v0.63.1)
     const hrCheck = hrChecker({watch: {ack: (id, n) => engine.teamHrWatch.ack(id, n)}, refit: () => requestAnimationFrame(fitWindow)});

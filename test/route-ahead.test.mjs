@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {routeProfile, profileAhead, speedAt, withSpeeds, RouteAhead, routeSections, curvyStretch, S_CURVE} from '../pages/src/route-ahead.mjs';
+import {routeProfile, profileAhead, speedAt, withSpeeds, RouteAhead, routeSections, curvyStretch, S_CURVE, sauceRouteLoader, ACCEL_MAX} from '../pages/src/route-ahead.mjs';
 import {nextClimb} from '../pages/src/engine/director.mjs';
 
 /*
@@ -92,6 +92,40 @@ test('speeds ahead: a descent at least the speed your effort holds there; the ne
     assert.deepEqual(now.map(p => p.v), [13, 13, 8], 'your speed now for 200 m, then the flat speed');
 });
 
+test('speeds ahead: speeding up takes road (off a 10% wall at 8 km/h the flat after it is not ridden at the flat speed at once)', () => {
+    const m = {massKg: 85, cda: 0.3, crr: 0.0045};
+    const pts = [];
+    for (let d = 5; d <= 300; d += 5) pts.push({d, alt: 0});
+    const sp = withSpeeds(pts, {vFlat: 7.3, power: 160, ...m, bodyKg: 77, vNow: 2.2});
+    assert.ok(sp[0].v < 4, `5 m on: ${sp[0].v.toFixed(2)} m/s`);
+    for (let i = 1; i < sp.length; i++) {
+        assert.ok(sp[i].v * sp[i].v - sp[i - 1].v * sp[i - 1].v <= 2 * ACCEL_MAX * 5 + 1e-9, `no faster than ${ACCEL_MAX} m/s² at ${sp[i].d} m`);
+    }
+    assert.equal(sp.at(-1).v, 7.3, 'the flat speed once there');
+    // the 30 m over a top from 8 km/h: ~9 s as ridden on 2026-11-27, not the ~4 s of the flat speed
+    const s30 = sp.filter(p => p.d <= 30).reduce((t, p, i, a) => t + 5 / ((p.v + (i ? a[i - 1].v : 2.2)) / 2), 0);
+    assert.ok(s30 > 6 && s30 < 12, `30 m in ${s30.toFixed(1)} s`);
+    // no speed now given: as before
+    assert.ok(withSpeeds(pts, {vFlat: 7.3, power: 160, ...m, bodyKg: 77}).every(p => p.v === 7.3));
+});
+
+test('sauceRouteLoader: the route with its world z -> altitude (traced every 5 m), a copy; no world meta = as Sauce gives it', async () => {
+    const route = {id: 7, courseId: 6, name: 'x'};
+    const calls = [];
+    const load = sauceRouteLoader({getRoute: async (id, o) => (calls.push([id, o]), id === 7 ? route : null),
+                                   getWorldList: async () => [{courseId: 6, seaLevel: 9000, eleOffset: 0, physicsSlopeScale: 1}],
+                                   zToAltitude: (meta, z) => (z - meta.seaLevel) / 100});
+    const r = await load(7);
+    assert.deepEqual(calls[0], [7, {prelude: 'leadin'}]);
+    assert.equal(r.zToAlt(19000), 100);
+    assert.equal(route.zToAlt, undefined, "Sauce's cached object untouched");
+    assert.equal(await load(8), null);
+    const noMeta = sauceRouteLoader({getRoute: async () => route, getWorldList: async () => [{courseId: 1}], zToAltitude: () => 0});
+    assert.equal(await noMeta(7), route);
+    const broken = sauceRouteLoader({getRoute: async () => route, getWorldList: async () => { throw new Error('rpc'); }, zToAltitude: () => 0});
+    assert.equal(await broken(7), route);
+});
+
 test('RouteAhead: loads a route once, null while it loads or off a route', async () => {
     let loads = 0;
     const ra = new RouteAhead(async () => { loads++; return sauceRoute(); });
@@ -156,14 +190,4 @@ test('cut the S: the route traced with its direction; a twisting stretch ahead i
     const half = profileAhead(prof, at(220), 400).filter(p => p.d < 107);
     assert.equal(curvyStretch(half, () => S_CURVE.paveDeg), null);
     assert.equal(curvyStretch(half, () => 60)?.s, false, 'one bend: a hairpin, not an S');
-});
-
-test('cut the S: the call words, in seconds; a hairpin is "cut the bend"', async () => {
-    const {directorCalls} = await import('../pages/src/ds-data.mjs');
-    const {callWords} = await import('../pages/src/calls.mjs');
-    const s = directorCalls({sCurve: {inS: 6.4, turnDeg: 150, s: true, dirt: true}}).find(c => c.id === 'bend');
-    assert.equal(callWords(s), 'cut the S in 6');
-    const h = directorCalls({sCurve: {inS: 4, turnDeg: 130, s: false, dirt: false}}).find(c => c.id === 'bend');
-    assert.equal(callWords(h), 'cut the bend in 4');
-    assert.equal(directorCalls({}).find(c => c.id === 'bend'), undefined);
 });
