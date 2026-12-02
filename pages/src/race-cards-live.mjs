@@ -52,14 +52,6 @@ export function importCard(text, list = []) {
                               hasNewerExtras(card) ? ', some extras may go unused: a newer Director Sportif uses them' : '')];
 }
 
-/*
- * The route's name from Sauce's common.mjs getRoute, for RaceCards' routeName. getRoute hands back a promise until the
- * route arrives, then the route itself: once anything else in the window has looked the route up (the status panel, the
- * route ahead), a .then on it throws. That threw in the 2026-12-01 Gentil 8 race (ZRL R2): the imported card was there,
- * the lookup died, "no race card" all race. Promise.resolve takes either.
- */
-export const sauceRouteName = getRoute => routeId => Promise.resolve(getRoute(routeId, {prelude: 'leadin'})).then(r => (r && r.name) || null);
-
 export class RaceCards {
     /* segments: segment-live.mjs SegmentCards, for a free ride; leads() -> {leadS, turnLeadS}, how early to say a call. */
     constructor({fetchJSON, routeName, planFor = () => ({}), imported = () => [], segments = null, leads = () => ({})}) {
