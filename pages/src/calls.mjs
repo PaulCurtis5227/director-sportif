@@ -29,9 +29,9 @@ export const TYPE_NEW_S = 10;
 export const CALL_TYPES = [
     {id: 'pass', label: 'Your pass', hint: 'you close on a rider too slowly to get by ("go harder"), or glued to their wheel ("drop back": not while you move up through the group)', tones: [880, 1320]},
     {id: 'passed', label: 'Being passed', hint: 'a rider creeps up on you', tones: [660]},
-    {id: 'gap', label: 'Gap opening', hint: 'a hole opening in front of your wheel or the next, or you losing the group (v0.58.0): close it or go round before you are gapped',
+    {id: 'gap', label: 'Gap', hint: '"gap": your gap to your wheel past the best seat and growing; "close up" 10 m+ off it. v0.75.0: you and your wheel only (the bunch leaving is Split)',
      tones: [740, 1100]},
-    {id: 'shatter', label: 'Group shattering', hint: 'the riders ahead splitting or leaving: hold the front part, or the group you can (v0.57.0: its own row, was part of Gap opening)',
+    {id: 'split', label: 'Split', hint: '"split", once per split: the bunch leaving you (drawing away on a climb while you ride under them, a hole opening in a surge, the group you rode with getting away). The Position level shows it after: the dot at the back, a tail up to them (v0.75.0; took your Gap opening choices)',
      tones: [740, 1100, 740]},
     {id: 'blocked', label: 'Ease off (blocked)', hint: "about to enter the wheel's box, or pushing into it, with no room to step out: about 40 W at 40 km/h. Never while you move up through the group", tones: [1320, 880]},
     {id: 'step', label: 'Step out', hint: "about to enter the wheel's box: half a meter left or right, out of its line, and it costs nothing (v0.57.0: its own row, was part of Blocked)",
@@ -93,7 +93,7 @@ export function deliveryKey(type, how) {
  * hears "ease off", "drop back" (your pass, stuck alongside), being passed or group shattering: on screen only (the
  * Wheel gap tile turns red when you push into the wheel). Step out is heard. Each one a checkbox away.
  */
-export const FRESH_VOICE = ['gap', 'step', 'moveUp', 'bridge', 'pace', 'pacing', 'sprint', 'powerup', 'card', 'surface', 'burrito', 'teamHr',
+export const FRESH_VOICE = ['gap', 'split', 'step', 'moveUp', 'bridge', 'pace', 'pacing', 'sprint', 'powerup', 'card', 'surface', 'burrito', 'teamHr',
                             'flyer', 'join', 'swap'];
 
 /*
@@ -133,7 +133,7 @@ export function deliveryDefaults(old = {}) {
             out[deliveryKey(t.id, 'voice')] = voice;
             continue;
         }
-        if (['moveUp', 'sprint', 'powerup', 'card', 'gap', 'burrito', 'teamHr'].includes(t.id)) {   // added v0.14–0.18, gap v0.26.0, burrito v0.47.0, teamHr v0.48.0: chime on; voice for voice users
+        if (['moveUp', 'sprint', 'powerup', 'card', 'gap', 'split', 'burrito', 'teamHr'].includes(t.id)) {   // added v0.14–0.18, gap v0.26.0, burrito v0.47.0, teamHr v0.48.0: chime on; voice for voice users
             out[deliveryKey(t.id, 'chime')] = true;
             out[deliveryKey(t.id, 'voice')] = voice;
             continue;
@@ -153,7 +153,7 @@ export function deliveryDefaults(old = {}) {
 }
 
 /* The rows v0.57.0 split out, and the row each came from. */
-export const SPLIT_FROM = {step: 'blocked', alongside: 'blocked', shatter: 'gap'};
+export const SPLIT_FROM = {step: 'blocked', alongside: 'blocked', split: 'gap'};   // v0.75.0 split (was shatter: gone)
 
 /*
  * The settings window's delivery grid: one row per call type, a checkbox per way, bound by name like any setting.
@@ -196,7 +196,7 @@ export function localizeUnits(text, imperial) {
 /* Call priorities (docs/DS-DATA.md; the director's move-up 80 / sprint 55–93 sit around them). */
 export const URGENT_TYPES = new Set(['sprint', 'wheel', 'powerup', 'bridge', 'pace', 'join', 'swap']);   // Announcer: no wait per type
 
-export const CALL_PRIORITY = {gap: 75, shatter: 75, pass: 70, blocked: 65, step: 65, alongside: 65, passed: 60, tuck: 40};
+export const CALL_PRIORITY = {split: 76, gap: 75, pass: 70, blocked: 65, step: 65, alongside: 65, passed: 60, tuck: 40};
 
 /*
  * Moving up through the group (the user, 2026-11-05: "the most important thing is that the software stops telling me
@@ -225,7 +225,7 @@ const call = (id, state, word, extra = {}) => ({id, state, word, in: null, for: 
 // v0.58.0: bends too, in the run-in and the sprint (the user, 2026-11-06: two hairpins in the last 300 m, ~4 m lost on
 // the first; "steering could really make a difference there"); they have their own lane, so they don't push a finish
 // call out
-export const FINALE_CALLS = {'run-in': new Set(['sprint', 'wheel', 'powerup', 'card', 'gap', 'shatter', 'bridge', 'pace', 'bend', 'swap']),
+export const FINALE_CALLS = {'run-in': new Set(['sprint', 'wheel', 'powerup', 'card', 'gap', 'split', 'bridge', 'pace', 'bend', 'swap']),
                              sprint: new Set(['sprint', 'wheel', 'powerup', 'bridge', 'pace', 'bend', 'swap']), done: new Set(['swap'])};
 
 /*
@@ -249,12 +249,15 @@ export function dsCall(data, extra = [], {finale = null, through = false, lane =
     if (pass === 'rider-left' || pass === 'rider-right') {
         c.push(call('passed', pass.slice(6), wordOf('passing', pass)));
     }
-    if (m.position && m.position.state === 'gapping') c.push(call('gap', 'opening', wordOf('position', 'gapping')));
-    if (m.position && m.position.state === 'dropping') c.push(call('gap', 'dropping', wordOf('position', 'dropping')));   // v0.58.0: the same call type
+    // v0.75.0 (PLAN §34): "gap" you and your wheel; "split" the bunch leaving you, said once per split (its first
+    // seconds, keyed by when it began); shattering and the riders ahead riding away only show
+    if (m.position && m.position.state === 'gapping') c.push(call('gap', 'wheel', wordOf('position', 'gapping')));
+    const sp = m.position && m.position.state === 'split' ? m.position.split : null;
+    if (sp && sp.fresh) c.push(call('split', 'bunch', wordOf('position', 'split'), {key: `split|${sp.startWt}`}));
     // v0.60.0: off the back (10 m+ behind the wheel ahead, held 3 s): a don't-get-dropped call, so it is spoken
     if (m.position && m.position.state === 'off-back') c.push(call('gap', 'close-up', wordOf('position', 'off-back')));
-    if (m.position && m.position.state === 'shatter') c.push(call('shatter', 'group', 'group shattering'));   // the user's words
-    if (m.tuck && m.tuck.state === 'stop') c.push(call('tuck', 'stop', wordOf('tuck', 'stop')));
+    // no "coast" while the bunch leaves you (PLAN §34)
+    if (m.tuck && m.tuck.state === 'stop' && !sp && m.position?.state !== 'split') c.push(call('tuck', 'stop', wordOf('tuck', 'stop')));
     for (const x of extra || []) if (x && x.word) c.push(x);
     let best = null;
     for (const x of c) {

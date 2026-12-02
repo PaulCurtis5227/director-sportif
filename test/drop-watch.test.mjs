@@ -52,11 +52,14 @@ test('losing the group: a gap that stays small, a one-tick jump or one you are c
     assert.ok(back.filter(([t]) => t >= 36).every(([, o]) => !o), 'closing it');
 });
 
-test('losing the group: called as the gap call, also once you are out of the group (alone)', () => {
-    const data = buildData({me: {state: {}}, ds: {groupSize: 1, gapSource: 'road', positionState: 'dropping'}});
-    assert.equal(data.meters.position.state, 'dropping');
+test('losing the group: a split since v0.75.0 (PLAN §34), called also once you are out of the group (alone)', () => {
+    const split = {kind: 'drop', rateMps: 0.3, backM: 14, startWt: 5000, fresh: true};
+    const data = buildData({me: {state: {}}, ds: {groupSize: 1, gapSource: 'road', positionState: 'split', split}});
+    assert.equal(data.meters.position.state, 'split');
     const c = dsCall(data);
-    assert.equal(c.id, 'gap');
-    assert.equal(c.state, 'dropping');
-    assert.equal(c.word, 'losing group');
+    assert.equal(c.id, 'split');
+    assert.equal(c.word, 'split');
+    assert.equal(c.key, 'split|5000', 'one per split');
+    const later = buildData({me: {state: {}}, ds: {groupSize: 1, gapSource: 'road', positionState: 'split', split: {...split, fresh: false}}});
+    assert.equal(dsCall(later), null, 'said once: the level carries it after');
 });

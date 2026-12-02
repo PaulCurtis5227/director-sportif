@@ -57,7 +57,7 @@ function wordFields() {
 export const ADVICE = {
     blocked: ['blocked', 'blocked-left', 'blocked-right', 'step-left', 'step-right'],
     passing: ['too-slow', 'go-wide', 'drop-back', 'rider-left', 'rider-right'],
-    position: ['shatter', 'gapping', 'dropping', 'off-back', 'too-close', 'boxed', 'close-up', 'find-wheel', 'no-draft', 'sit-in'],
+    position: ['split', 'gapping', 'dropping', 'off-back', 'too-close', 'boxed', 'close-up', 'find-wheel', 'no-draft', 'sit-in'],
     holding: ['easy', 'blocked'],
     tuck: ['soon', 'stop'],
     frc: ['low', 'empty'],
@@ -71,7 +71,7 @@ const NO_HOLD = new Set(['passing']);   // PassWatch steadies these itself; held
  * race, so without this the line said "close up · ease off" (the user, 2026-11-02: "Code that told me to ease off didn't
  * know about code that told me to move up"). Sideways words ("step left", "use edge") go with either.
  */
-const FORWARD = /^(close up|gap opening|group shattering|shattering|find a wheel|go wide|go harder|move up|get a wheel|bridge.*|last chance to bridge|attack|jump( now)?|wheel, jump.*|you can go|keep going|dig in)$/;
+const FORWARD = /^(split|gap|close up|gap opening|group shattering|shattering|find a wheel|go wide|go harder|move up|get a wheel|bridge.*|last chance to bridge|attack|jump( now)?|wheel, jump.*|you can go|keep going|dig in)$/;
 const BACK = /^(ease off|ease to FTP|easy|back off|drift back|drop back|sit in|give room)$/;
 export const wayOf = word => (FORWARD.test(word) ? 1 : BACK.test(word) ? -1 : 0);
 
@@ -214,4 +214,13 @@ export function slotView(field, slot, data) {
         try { level = fget(field.level, x) || ''; } catch (e) { level = ''; }
     }
     return {key: fget(field.shortName, x) || '', value: value == null ? '' : String(value), unit, word, level};
+}
+
+/* The window's title (v0.74.3; the user, 2026-11-29: OBS mixed up two Grids with the same title). Each Grid window keeps
+ * its own settings, so a second one can be named (e.g. "DS Grid 2"); unnamed keeps the old title, so an existing OBS
+ * capture still finds it. */
+export const GRID_TITLE = 'Director Sportif - Grid';
+export function gridTitle(name) {
+    const n = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+    return n || GRID_TITLE;
 }

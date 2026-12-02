@@ -41,16 +41,16 @@ test('moving through the group: no ease off, drop back, give room or being passe
 test('the split rows: step out, stuck alongside, group shattering are their own calls', () => {
     assert.deepEqual([dsCall(meters('step-right')).id, dsCall(meters('blocked-right')).id, dsCall(meters('blocked-right')).state],
         ['step', 'alongside', 'right']);
-    assert.equal(dsCall(meters('clear', null, 'shatter')).id, 'shatter');
+    assert.equal(dsCall(meters('clear', null, 'shatter')), null, 'v0.75.0: shown only');
     for (const id of Object.keys(SPLIT_FROM)) assert.ok(CALL_TYPES.some(t => t.id === id), id);
     // your choices carry over: the new rows take what you had for the row they came out of
     const mine = deliveryDefaults({callBlockedChime: true, callBlockedVoice: true, callGapChime: false, callGapVoice: true});
     assert.deepEqual(deliveryFor(mine, 'step'), {chime: true, voice: true});
     assert.deepEqual(deliveryFor(mine, 'alongside'), {chime: true, voice: true});
-    assert.deepEqual(deliveryFor(mine, 'shatter'), {chime: false, voice: true});
+    assert.deepEqual(deliveryFor(mine, 'split'), {chime: false, voice: true}, 'v0.75.0: split takes your gap choices');
     // a fresh install: nothing that clashed with moving up is heard; step out is
     const fresh = deliveryDefaults({});
-    for (const id of ['blocked', 'alongside', 'pass', 'passed', 'shatter']) assert.deepEqual(deliveryFor(fresh, id), {chime: false, voice: false}, id);
+    for (const id of ['blocked', 'alongside', 'pass', 'passed']) assert.deepEqual(deliveryFor(fresh, id), {chime: false, voice: false}, id);
     assert.equal(deliveryFor(fresh, 'step').voice, true);
 });
 

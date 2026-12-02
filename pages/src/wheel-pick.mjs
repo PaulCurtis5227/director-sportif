@@ -58,11 +58,12 @@ export const wheelDraft = (gap, asideM, pack = false) => lerp(SHARE_PTS, gap) * 
 export class WheelPick {
     constructor(opts = {}) {
         this.o = {...WHEEL_PICK, ...opts};
-        this.prevId = null;
+        this.reset();
     }
 
     reset() {
         this.prevId = null;
+        this.other = null;   // sticky: {id, wt} the pick that would replace yours, since
     }
 
     /*
@@ -104,6 +105,15 @@ export class WheelPick {
             if (!pick || w.gap < pick.gap) pick = w;
         }
         if (prev && pick && pick.gap > prev.gap - o.switchM) pick = prev;
+        // sticky (opts stickyS, stickyShare; the position level, v0.75.0: the dot jumped with every wheel change in a
+        // 75-rider bunch, "like a pinball machine"): your wheel stays while it still gives stickyShare of the best draft,
+        // until another has been the pick for stickyS
+        if (o.stickyS && this.prevId != null && pick && pick.id !== this.prevId) {
+            const mine = cands.find(w => w.id === this.prevId);
+            const wt = me.state.worldTime;
+            if (!this.other || this.other.id !== pick.id) this.other = {id: pick.id, wt};
+            if (mine && mine.score >= best.score * o.stickyShare && Number.isFinite(wt) && wt - this.other.wt < o.stickyS * 1000) pick = mine;
+        } else this.other = null;
         this.prevId = pick ? pick.id : null;
         if (!pick) return null;
         const {score, inLine, ...out} = pick;

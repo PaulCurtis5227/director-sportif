@@ -67,12 +67,12 @@ test('units follow Sauce\'s imperial switch (help text)', () => {
 test('delivery: per call type; the old voice switch carries over, being passed gets the chime alone', () => {
     const chimesOn = ['callPaceChime', 'callGapChime', 'callTuckChime', 'callMoveUpChime', 'callSprintChime', 'callWheelChime',
                       'callPowerupChime', 'callCardChime', 'callBurritoChime', 'callTeamHrChime', 'callBridgeChime', 'callFlyerChime',
-                      'callJoinChime', 'callSwapChime'];   // v0.67.1: join the race; v0.70.0 the bike swap
+                      'callJoinChime', 'callSwapChime', 'callSplitChime'];   // v0.67.1: join the race; v0.70.0 the bike swap; v0.75.0 split
     // a fresh install: the main calls spoken, the same chimes (v0.43.0); v0.57.0: not ease off, drop back (pass), being passed, stuck alongside, shattering; step out yes
     const fresh = deliveryDefaults({});
     const voiceOn = ['callPaceVoice', 'callGapVoice', 'callStepVoice', 'callMoveUpVoice', 'callBridgeVoice', 'callPacingVoice',
                      'callSprintVoice', 'callPowerupVoice', 'callCardVoice', 'callSurfaceVoice', 'callBurritoVoice', 'callTeamHrVoice',
-                     'callFlyerVoice', 'callJoinVoice', 'callSwapVoice'];   // v0.65.0: the flyer (the user asked for it); v0.67.1 join
+                     'callFlyerVoice', 'callJoinVoice', 'callSwapVoice', 'callSplitVoice'];   // v0.65.0: the flyer (the user asked for it); v0.67.1 join
     assert.ok(Object.entries(fresh).every(([k, v]) => v === (chimesOn.includes(k) || voiceOn.includes(k))), JSON.stringify(fresh));
     assert.deepEqual(deliveryFor(fresh, 'passed'), {chime: false, voice: false}, 'being passed: nothing until chosen');
     assert.deepEqual(deliveryFor(fresh, 'wheel'), {chime: true, voice: false}, 'take the wheel: a chime only');

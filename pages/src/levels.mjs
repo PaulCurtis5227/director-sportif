@@ -195,3 +195,19 @@ export function gradeAlong(pts) {
     };
     return d => (altAt(d + 10) - altAt(d - 10)) / 20;
 }
+
+/*
+ * The Power level while the bunch is leaving you (PLAN §34; 11-29 6:10–6:42: "back off", −100..−260 and "coast" behind
+ * a 10–15 m hole while the back four went with the user): the target is the bunch, not the wheel. Never under your
+ * power now, no "coast"; at least what stops their lead growing within SPLIT_POWER_S (m·v·rate / 3 s). The wheel's own
+ * "jump" stays. pl: PowerLevel's {targetW, diffW, word, danger} or null (no wheel).
+ */
+export const SPLIT_POWER_S = 3;
+export function splitPower(pl, {rateMps = 0, v = 0, massKg = 0, power = 0} = {}, o = POWER_LEVEL) {
+    const P = Number.isFinite(power) ? power : 0;
+    const bunchW = P + (massKg > 0 && v > 0 ? massKg * v * Math.max(0, rateMps) / SPLIT_POWER_S : 0);
+    const targetW = Math.max(pl && Number.isFinite(pl.targetW) ? pl.targetW : 0, P, bunchW);
+    const d = targetW - P;
+    return {targetW: Math.round(targetW), diffW: Math.abs(d) < o.noiseW ? 0 : Math.round(d / 10) * 10,
+            word: pl && pl.word === 'jump' ? 'jump' : null, danger: !!(pl && pl.danger), split: true};
+}

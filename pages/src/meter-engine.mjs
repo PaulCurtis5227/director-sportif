@@ -157,7 +157,8 @@ import {BIKE_LENGTH_M} from './ds-data.mjs';
 import {BurritoWatch} from './burrito.mjs';
 import {TeamHrWatch, isTeammate, teamTag} from './team-hr.mjs';
 import {aroundYou} from './outcome.mjs';
-import {positionLevel, freeLevel, PowerLevel, gradeAlong} from './levels.mjs';
+import {positionLevel, freeLevel, PowerLevel, gradeAlong, splitPower} from './levels.mjs';
+import {SplitWatch, WheelGapWatch, splitRiders} from './split-watch.mjs';
 
 const STEP_KEEP_S = 10;   // the way out of a block stays the same side this long
 const STEP_SWITCH_S = 2;  // ...and changes only when that side has been taken this long in a row (v0.66.0)
@@ -165,6 +166,8 @@ const STEP_SWITCH_S = 2;  // ...and changes only when that side has been taken t
 // 0.7 m/s (road 119, 85.0 -> 88.0 in 6 s) when the call came, and heard it about a second later at the rail. Moving that
 // way at this speed already (over the last LANE_V_S) = stepping: no call, the state 'stepping'
 export const STEP_DOING_MS = 0.3;
+// the levels' wheel (v0.75.0): yours while it gives half the best draft, until another has been the pick for 3 s
+export const LEVEL_PICK = {stickyS: 3, stickyShare: 0.5};
 export const LANE_V_S = 1.5;
 import {FrcBalance, FRC_DEFAULT_KJ} from './engine/frc-live.mjs';
 import {remainingOnSurface, profileAheadOnMap, RoadTraffic} from './engine/road-map.mjs';
@@ -202,6 +205,7 @@ export function distanceAlong(pts, xy, maxCm = BEND_SAME_CM) {
  * don't-get-dropped call, not an efficiency word. 2026-11-07 race: 15–22 m off a group of six for three minutes
  * (27:46–30:40) with no call: the gap yo-yoed, so "losing group" (it needs 6 m of growth in 30 s) never fired.
  */
+export const SPLIT_SAY_S = 8;   // a split's word is a call only in its first seconds: said once, the level carries it after (PLAN §34)
 export const OFF_BACK = {minM: 10, holdS: 3};   // the feather looks up the whole climb (or to the next arch): Alpe du Zwift is 12 km
 
 /*
@@ -336,7 +340,10 @@ export class MeterEngine {
         this.rideAway = new RideAwayWatch();   // the group ahead leaves or splits: no "ease off" / "back off" then
         this.flyerWatch = new FlyerWatch();    // one or two riders riding away off your group's front (v0.65.0): "flyer"
         this.bridge = new BridgeWatch();       // you're closing on riders up the road: no gap advice to the wheel you caught
-        this.dropWatch = new DropWatch();      // you're losing the group you rode with (drop-watch.mjs): "losing the group"
+        this.dropWatch = new DropWatch();      // you're losing the group you rode with (drop-watch.mjs): a split since v0.75.0
+        this.splitWatch = new SplitWatch();    // PLAN §34: the bunch leaving you, slow (a climb's drift) or in a surge
+        this.wheelGap = new WheelGapWatch();   // PLAN §34: "gap", you and your wheel only
+        this.splitFrom = null;                 // when the split showing now began (wt): its word once, at the start
         this.bridgeCoach = new BridgeCoach();  // the bridge call, while bridgeArmed (the window's Bridge button)
         // a teammate (or you) in your race with no heart rate: made once (constructor), never here. v0.63.1: the window
         // keeps it for "I know", and this runs again on the first tick (a new rider), so a fresh one here left "I know"
@@ -356,6 +363,7 @@ export class MeterEngine {
         this.anvilPick = new AnvilPick();       // the anvil's the same (v0.72.0)
         this.climbClock = new ClimbClock();   // how long you've been climbing ("over top" only after a real climb)
         this.wheelPick = new WheelPick();
+        this.levelPick = new WheelPick(LEVEL_PICK);   // the levels' wheel: sticky (v0.75.0)
         this.powerLevel = new PowerLevel();   // PLAN §31: the power that gets you to the seat (levels.mjs)
         this.dangleWatch = new DangleWatch();   // last of your group, the wheel opening: "close up" earlier (v0.61.0)   // your wheel: in line, or up to 1 m aside (v0.60.1)
         this.draftlessWatch = new DraftlessWatch();   // you get no draft at all (a TT bike, a time trial): pack calls off
@@ -421,9 +429,12 @@ export class MeterEngine {
             this.flyerWatch.reset();
             this.bridge.reset();
             this.dropWatch.reset();
+            this.splitWatch.reset();
+            this.wheelGap.reset();
             this.offBackFrom = null;
             this.dangleWatch.reset();
             this.wheelPick.reset();
+            this.levelPick.reset();
             this.powerLevel.reset();
             this.position.reset();
             this.posQuietWt = null;
@@ -440,6 +451,7 @@ export class MeterEngine {
         const draftQ = cap && v > 3 ? (s.draft || 0) / (cap * 0.5 * 1.225 * v ** 3) : null;
         // v0.60.1: the wheel giving you draft, in line or a little aside (wheel-pick.mjs); wheels.mjs's in line is 0.44 m
         const inline = near(this.wheelPick.update(entries, me, {q: draftQ}));
+        const levelWheel = near(this.levelPick.update(entries, me, {q: draftQ}));
         const layout = groupLayout(entries);
         this.gapCurve.ingest(entries, layout);
         const layoutL = layout.get(me.athleteId) || {size: 1, ahead: 0, vGroup: null, gapAhead: null};
@@ -497,8 +509,26 @@ export class MeterEngine {
         // losing the group you rode with (v0.58.0): watched on after you're out of it, unlike GapWatch and ride-away
         if (settling) this.dropWatch.reset();
         const drop = settling ? null : this.dropWatch.update(entries, me, s.worldTime);
-        const pos = this.readPosition(s, spot, L, settling, power, noDraft.spot, away && away.state === 'shatter' ? {which: 'shatter'} :
-            gapping || (away && {which: 'group', mps: away.mps}) || (drop && {which: 'drop', ...drop}) || (bridging && {which: 'bridge', ...bridging}));
+        // PLAN §34 (v0.75.0; 2026-11-29: "gap opening" read as the wheel while the bunch drew away): two meanings.
+        // split = the bunch leaving you: SplitWatch (slow / surge), the hole opening in front of your wheel or the next
+        // (GapWatch), or losing the group you rode with (DropWatch). Not after your jump or past the line.
+        const noSplit = settling || v < 5 || this.sprintCoach.jumped ||
+            (me.remainingType === 'event' && me.remainingMetric === 'distance' && Number.isFinite(me.remaining) && me.remaining <= 0);
+        if (settling) this.splitWatch.reset();
+        const sw = settling ? null : this.splitWatch.update({wt: s.worldTime, me: {v, wkg: power / (me.athlete?.weight || 75)},
+                                                             riders: splitRiders(entries, me, leads(entries))});
+        const split0 = noSplit ? null : sw ? {...sw} :
+            gapping ? {kind: 'hole', n: gapping.beyond, backM: (inline ? inline.gap : 0) + gapping.holeM, rateMps: gapping.rateMs} :
+            drop ? {kind: 'drop', n: drop.riders, backM: drop.gapM + BIKE_LENGTH_M, rateMps: drop.growM / 30} : null;
+        if (!split0) this.splitFrom = null;
+        else this.splitFrom ??= sw ? sw.startWt : s.worldTime;
+        const split = split0 ? {...split0, startWt: this.splitFrom, fresh: s.worldTime - this.splitFrom < SPLIT_SAY_S * 1000} : null;
+        // gap = you and your wheel: past the seat and growing (split-watch.mjs WheelGapWatch); a split beats it
+        const wheelGap = settling ? (this.wheelGap.reset(), null) :
+            this.wheelGap.update({wt: s.worldTime, wheelId: inline ? inline.id : null, gapM: inline ? inline.gap - BIKE_LENGTH_M : null});
+        const pos = this.readPosition(s, spot, L, settling, power, noDraft.spot, split ? {which: 'split', ...split} :
+            away && away.state === 'shatter' ? {which: 'shatter'} : wheelGap ? {which: 'wheel-gap', ...wheelGap} :
+            (away && {which: 'group', mps: away.mps}) || (bridging && {which: 'bridge', ...bridging}));
         // off the back: close-up 10 m+ from the wheel ahead, held (OFF_BACK)
         const offNow = me.self && !settling && pos.state === 'close-up' && L.gapAhead != null && L.gapAhead >= OFF_BACK.minM;
         this.offBackFrom = offNow ? (this.offBackFrom ?? s.worldTime) : null;
@@ -510,9 +540,9 @@ export class MeterEngine {
         const blkRead = this.block.update({wt: s.worldTime, v, massKg: model.massKg, draftW: s.draft || 0, airW: model.cda * 0.5 * 1.225 * v ** 3, box: sit ? sit.box : null,   // v0.67.0: the box
                                            powerUp: s.activePowerUp, coffee: s.coffeeStop});
         // the measured loss stays (blockedW); only the cue goes while they ride away
-        const blk = (away || drop || bridging || flyer) && blkRead.blocked ? {...blkRead, blocked: false} : blkRead;
+        const blk = (away || drop || bridging || flyer || split) && blkRead.blocked ? {...blkRead, blocked: false} : blkRead;
         const holdRead = this.readHolding(s, c, spot, L, v, packW, power, model, settling, blk);
-        const hold = (away || drop || bridging || flyer) && holdRead.state === 'easy' ? {...holdRead, state: 'hold'} : holdRead;   // "easy": not now
+        const hold = (away || drop || bridging || flyer || split) && holdRead.state === 'easy' ? {...holdRead, state: 'hold'} : holdRead;   // "easy": not now
         const ac = this.accel, dtAc = ac && Number.isFinite(s.worldTime) ? (s.worldTime - ac.wt) / 1000 : null;
         const accelKmhS = dtAc > 0 && dtAc < 5 ? ac.a + (1 - Math.exp(-dtAc / 2)) * (((s.speed || 0) - ac.kmh) / dtAc - ac.a) : ac ? ac.a : 0;
         if (!ac || dtAc !== 0) this.accel = {wt: s.worldTime, kmh: s.speed || 0, a: dtAc > 0 && dtAc < 5 ? accelKmhS : 0};
@@ -537,7 +567,7 @@ export class MeterEngine {
         const wheelCloseKmh = wh0 && whN.wt - wh0.wt >= 2000 ? (wh0.gap - whN.gap) / ((whN.wt - wh0.wt) / 1000) * 3.6 : null;
         if (passSit && passSit.attack && whN && passSit.attack.id === whN.id && wheelCloseKmh >= GO_KMH) passSit.attack = null;
         const passRead = this.pass.update(passSit);
-        const pass = !away ? passRead : {...passRead, attack: null, defend: away.state === 'shatter' ? null : passRead.defend};
+        const pass = !away && !split ? passRead : {...passRead, attack: null, defend: split || away.state === 'shatter' ? null : passRead.defend};
         // the road ahead (yours only: the learned road follows your own track, the route is yours). Its seconds use
         // steady inputs: your flat speed (smoothed ~30 s while the road is within ±2%) and effort (power, ~60 s)
         const pc = this.pace;
@@ -655,7 +685,7 @@ export class MeterEngine {
         const nudge = settling || !me.self ? null : this.nudgeCoach.update({
             wt: s.worldTime, size: L.size, ahead: L.ahead, holdW: hold.w, relMs: Number.isFinite(L.vGroup) ? v - L.vGroup : 0,
             depthM: lateralDepth(entries, me), q: draftQ, gapAhead: layoutL.gapAhead ?? null, positionW: pos.w, crowding,
-            quiet: !!(climb && climb.state) || finale || !!s.activePowerUp});
+            quiet: !!(climb && climb.state) || finale || !!s.activePowerUp || !!split});
         // the race card for this route (yours only, in an event)
         const cardCall = settling || !me.self || !this.raceCards ? null :
             this.raceCards.call(s, {held, v, tt, riders: entries});
@@ -735,11 +765,13 @@ export class MeterEngine {
                 this.bendDebug = {startM: b ? b.startM : null, deg: b ? b.angleDeg : null, cue: cue.state, toEdge: lat ? lat.toEdge : null, room: lat ? lat.room : null, gainM: cue.gainM,
                                   startXY: b && fromMap ? (onMapAhead.pts.find(p => p.d >= b.startM) || {}).xy ?? null : null, apexXY: b && fromMap ? (onMapAhead.pts.find(p => p.d >= (b.startM + b.endM) / 2) || {}).xy ?? null : null};
                 const key = cue.state ? `${cue.state}-${b.right ? 'right' : 'left'}` : null;
-                if (b && v > 0 && (cue.state === 'open' && cue.moveM > 0 || cue.state === 'inside' && this.levelBend && this.levelBend.right === !!b.right)) {
-                    // open: the seat that far toward the inside; inside (already there, after an open): the seat is you
-                    const seat = cue.state === 'open' ? laneHere + (b.right ? 1 : -1) * cue.moveM : laneHere;
-                    this.levelBend = {right: !!b.right, seatLane: seat, until: s.worldTime + Math.max(0, b.endM) / v * 1000,
-                                      roadKey: `${s.roadId}|${s.reverse ? 1 : 0}`};
+                // the seat is set once per bend and stays put on the road (v0.75.0: re-set from where you were each tick, it
+                // flipped between "2 m right" (open) and "here" (inside) every second, 2026-11-30 7:52–8:04, and never
+                // centered as you moved over); kept to the end of the bend it was set for
+                const held = this.levelBend && this.levelBend.right === !!b?.right;
+                if (b && v > 0 && !held && cue.state === 'open' && cue.moveM > 0) {
+                    this.levelBend = {right: !!b.right, seatLane: laneHere + (b.right ? 1 : -1) * cue.moveM,
+                                      until: s.worldTime + Math.max(0, b.endM) / v * 1000, roadKey: `${s.roadId}|${s.reverse ? 1 : 0}`};
                 }
                 // how far toward the bend's inside you are (m): roadPosition + = your right on a road ridden forward
                 const inward = b && Number.isFinite(s.roadPosition) ? s.roadPosition / UNIT_PER_M * (s.reverse ? -1 : 1) * (b.right ? 1 : -1) : null;
@@ -843,12 +875,16 @@ export class MeterEngine {
         const laneV = h0 && h1 && h1.wt - h0.wt >= 500 ? (h1.lane - h0.lane) / ((h1.wt - h0.wt) / 1000) : 0;
         const stepNow = !settling && L.size >= 2 && blk.blocked && !blk.beside ? this.stepFor(entries, me) : null;
         // the two levels (PLAN §31, levels.mjs): behind the picked wheel, in a group, with draft to be had
-        const levelOn = !settling && L.size >= 2 && !draftless && !!inline && this.gapSource !== 'none';
+        const levelOn = !settling && L.size >= 2 && !draftless && !!levelWheel && this.gapSource !== 'none';
         // the seat sideways: the wheel's line, or in a bend where the inside pays, that line (above, levelBend). No wheel
         // (alone, at the front, no draft): nothing to lose, so where you are or a bend's inside (the user, 2026-11-28:
         // "When I am alone there is no cost, when I am at the front of the pack there is no cost")
         const bendSideM = this.levelBend ? laneNow - this.levelBend.seatLane : null;   // you right of the bend's seat
-        const level = levelOn ? positionLevel({gap: inline.gap, sideM: bendSideM ?? -inline.lane / UNIT_PER_M * (s.reverse ? -1 : 1)},
+        // a split (PLAN §34): the seat is the back of the bunch ahead, wheel or no wheel
+        const level = split ? {...positionLevel({gap: split.backM, sideM: bendSideM ?? (levelWheel ? -levelWheel.lane / UNIT_PER_M * (s.reverse ? -1 : 1) : 0)},
+                                                {boxShare: sit && sit.box ? sit.box.share : 0}),
+                               split: {kind: split.kind, rateMps: split.rateMps}} :
+            levelOn ? positionLevel({gap: levelWheel.gap, sideM: bendSideM ?? -levelWheel.lane / UNIT_PER_M * (s.reverse ? -1 : 1)},
                                               {boxShare: sit && sit.box ? sit.box.share : 0, bend: bendSideM != null}) :
             me.self && !settling && v > 5 ? freeLevel(bendSideM) : null;
         let powerLevel = null;
@@ -865,9 +901,10 @@ export class MeterEngine {
             }
             // its history runs every tick (the prediction reads the last 2 s); the number only with a level
             const pl = this.powerLevel.update({wt: s.worldTime, v, power, massKg: model.massKg, lat: laneNow,
-                                               wheelId: levelOn ? inline.id : null, riders, gradeAt: gradeAlong(roadAhead),
+                                               wheelId: levelOn ? levelWheel.id : null, riders, gradeAt: gradeAlong(roadAhead),
                                                ftpW: fit.ftpW, pMaxW: fit.pMaxW, frcLeftJ: frc ? frc.leftJ : null, jumpPct: fit.jumpPct});
-            powerLevel = levelOn ? pl : null;
+            // split: the target is the bunch, never less than you ride now, no "coast" (levels.mjs splitPower)
+            powerLevel = split ? splitPower(levelOn ? pl : null, {rateMps: split.rateMps, v, massKg: model.massKg, power}) : levelOn ? pl : null;
         }
         const ds = {
             ts: s.worldTime,
@@ -940,10 +977,11 @@ export class MeterEngine {
             draftless,
             // state codes for the data object (ds-data.mjs buildData; docs/DS-DATA.md)
             // before a climb your spot near the front is the plan: no "sit in" against "hold spot" (v0.60.1, 2026-11-07 1:13:14)
-            positionState: offBack ? 'off-back' : pos.state === 'sit-in' && climb && climb.state ? 'good' : pos.state,
+            positionState: pos.state === 'split' ? 'split' : offBack ? 'off-back' : pos.state === 'sit-in' && climb && climb.state ? 'good' : pos.state,
             demandW,
             level,
             powerLevel,
+            split: split ? {kind: split.kind, n: split.n ?? null, rateMps: split.rateMps, backM: split.backM, startWt: split.startWt, fresh: split.fresh} : null,
             throughKmh,
             demandFtpW: (me.self ? (this.fitnessFor(me) || {}).ftpW : null) || (me.athlete && me.athlete.ftp) || null,
             packState: settling ? 'settling' : packCostState(sit, L),
@@ -961,6 +999,16 @@ export class MeterEngine {
         // a gap opening ahead beats any advice about your own gap ("back off" while the wheel drifts off the group)
         if (gapping) {
             this.posQuietWt = s.worldTime;
+            if (gapping.which === 'split') {
+                const w = this.position.update(s.worldTime, spot.positionW, spot.smoothed);
+                return {w: L.size < 2 ? null : w, state: 'split',
+                        note: `split: the bunch is leaving you${Number.isFinite(gapping.rateMps) ? ` (${gapping.rateMps.toFixed(1)} m/s)` : ''}: go with them now, or you are dropped`};
+            }
+            if (gapping.which === 'wheel-gap') {
+                const w = this.position.update(s.worldTime, spot.positionW, spot.smoothed);
+                return {w: L.size < 2 ? null : w, state: 'gapping',
+                        note: `gap: your wheel gap ${Math.round(gapping.gapM)} m and growing: close it`};
+            }
             this.posGapOn = true;
             const w = this.position.update(s.worldTime, spot.positionW, spot.smoothed);
             if (gapping.which === 'bridge') {
@@ -973,6 +1021,9 @@ export class MeterEngine {
             }
             if (gapping.which === 'shatter') {
                 return {w: L.size < 2 ? null : w, state: 'shatter', note: 'group shattering: the riders ahead are splitting up. Do what you can: hold the front part, or the group you can'};
+            }
+            if (gapping.which === 'group') {   // v0.75.0: silent (no "gap opening"); the split says it when it is real
+                return {w: L.size < 2 ? null : w, state: 'leaving', note: `the riders ahead ride away (${gapping.mps.toFixed(1)} m/s)`};
             }
             return {w: L.size < 2 ? null : w, state: 'gapping',
                     note: gapping.which === 'group' ? `gap opening: the riders ahead ride away (${gapping.mps.toFixed(1)} m/s): close up or go round` :

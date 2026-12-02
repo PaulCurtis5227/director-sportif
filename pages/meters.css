@@ -606,17 +606,21 @@ html[data-theme="transparent-dark"] #content.control {
 .lv-frame { fill: none; stroke: #ffffff22; stroke-width: 0.06; }
 .lv-outer { fill: #ffffff0d; stroke: #ffffff66; stroke-width: 0.08; }
 .lv-inner { fill: #ffffff10; stroke: #ffffffaa; stroke-width: 0.08; }
-.lv-inner.on { fill: #3ccf6e40; stroke: #3ccf6e; }
+.lv-inner.on { fill: #ffffff2e; stroke: #ffffff; stroke-width: 0.12; }   /* v0.75.0: on by brightness, not green */
 .lv-danger { stroke: #ff8a3d; stroke-width: 0.1; stroke-dasharray: 0.3 0.25; }
-.lv-wheel { stroke: #c9c9c9; stroke-width: 0.42; stroke-linecap: round; }
-.lv-cross { stroke: #ffffff55; stroke-width: 0.05; }
+.lv-you { fill: none; stroke: #ffffffcc; stroke-width: 0.16; stroke-linecap: round; stroke-linejoin: round; }   /* v0.75.0: you, fixed */
 .lv-bubble, .lv-dot { fill: #f2f2f2; stroke: #00000088; stroke-width: 0.06; }
 .lv-arrow { fill: #f2f2f2; }
-.lv-bubble.boxed, .lv-arrow.boxed { fill: #ff5a4f; }
+/* v0.75.0 (PLAN §34): the dot's color = what to do with power, Okabe-Ito orange / sky blue, apart in brightness;
+   in the box the dot is square (level-tiles.mjs), not red */
+.lv-tail { fill: #f2f2f2; opacity: 0.75; }
+.lv-bubble.tone-more, .lv-arrow.tone-more, .lv-tail.tone-more { fill: #e69f00; }
+.lv-bubble.tone-jump, .lv-arrow.tone-jump, .lv-tail.tone-jump { fill: #ffc24d; }
+.lv-bubble.tone-ease, .lv-arrow.tone-ease, .lv-tail.tone-ease { fill: #56b4e9; }
 .lv-dot.jump { fill: #ffa23a; }
 .lv-dot.coast { fill: #7cc4ff; }
 .lv-tube { fill: #ffffff0d; stroke: #ffffff66; stroke-width: 0.08; }
 .lv-tube-mid { fill: #3ccf6e30; stroke: #3ccf6e; stroke-width: 0.06; }
 svg.gray .lv-outer, svg.gray .lv-inner, svg.gray .lv-tube { fill: #ffffff06; stroke: #ffffff33; }
-svg.gray .lv-wheel, svg.gray .lv-danger, svg.gray .lv-tube-mid { stroke: #ffffff22; }
+svg.gray .lv-you, svg.gray .lv-danger, svg.gray .lv-tube-mid { stroke: #ffffff22; }
 svg .hidden { display: none; }

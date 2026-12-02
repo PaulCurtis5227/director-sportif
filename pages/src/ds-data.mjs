@@ -84,10 +84,13 @@ export const VOCAB = {
         ...COMMON,
         good: {word: 'stay', help: 'Good spot: within a few watts of the best spot at your speed.'},
         'sit-in': {word: 'sit in', help: 'You are on the front: sitting in behind a wheel saves this much.'},
-        shatter: {word: 'shattering', help: 'The group is breaking up ahead of you: do what you can (hold the front part, or the group you can). No advice about your gap meanwhile.'},
+        // v0.75.0 (PLAN §34): two meanings, two words: "split" the bunch leaving you, "gap" you and your wheel
+        split: {word: 'split', help: 'The bunch is leaving you: drawing away over the last 30 s while you ride under them, a hole opening in a surge with the riders beyond it going faster, or the group you rode with getting away. Go with them now, or you are dropped. No "back off" or "coast" meanwhile.'},
+        shatter: {word: '', help: 'The riders ahead are splitting up. Shown, not said since v0.75.0: "split" says it when the bunch leaves you.'},
+        leaving: {word: '', help: 'The riders ahead ride away from you. Shown, not said since v0.75.0: "split" says it when the bunch leaves you.'},
         bridging: {word: '', help: 'Bridging to the riders up the road: no advice about your gap to the wheel you caught meanwhile.'},
         dropping: {word: 'losing group', help: 'You are falling off the back of the group you rode with: the gap to them keeps growing. Close it now, while it is small, or you are dropped.'},
-        gapping: {word: 'gap opening', help: 'A hole is opening in front of your wheel (or the next one): close it or go round, or you are gapped.'},
+        gapping: {word: 'gap', help: 'Your gap to your wheel is past the best seat and growing: close it. (A hole in front of your wheel is a split since v0.75.0.)'},
         'too-close': {word: 'back off', help: 'Too close to the wheel: ease back to the best gap (or drift to the back of the bunch).'},
         boxed: {word: 'drift back', help: 'Boxed in close to the wheel: drift to the back, where there is room.'},
         'close-up': {word: 'close up', help: 'Too far off the wheel: close up to the best gap.'},
@@ -202,7 +205,7 @@ export const VOCAB = {
     level: {
         ...COMMON,
         inner: {word: '', help: 'On the best seat behind your wheel: wheel gap 2–4 m, in its line.'},
-        outer: {word: '', help: 'Still drafting, off the best seat: the bubble shows which way to it.'},
+        outer: {word: '', help: 'Still drafting, off the best seat: steer to the dot.'},
         outside: {word: '', help: 'Out of the useful draft: too far back, too far aside, or past the danger line.'},
         free: {word: '', help: 'No wheel, so no draft to keep: the best line is the cheapest, the inside of a bend ahead.'},
         'no-wheel': {word: '', help: 'No wheel to sit behind.'},
@@ -419,6 +422,14 @@ const WATT_METERS = new Set(['position', 'holding', 'pack', 'net', 'blocked', 's
 const fin = x => (Number.isFinite(x) ? x : null);
 
 /* One meter entry: watt meters read 0 with nothing to read, the rest null (docs/DS-DATA.md). */
+/* the position level's dot color from the Power level (PLAN §34): 'jump', 'more', 'ease' (coast too) or 'hold' */
+export function toneOf(pl) {
+    if (!pl) return 'hold';
+    if (pl.word === 'jump') return 'jump';
+    if (pl.word === 'coast') return 'ease';
+    return pl.diffW > 0 ? 'more' : pl.diffW < 0 ? 'ease' : 'hold';
+}
+
 function meter(key, value, state, extra = {}) {
     const v = fin(value);
     const shown = v == null && WATT_METERS.has(key) ? 0 : v;
@@ -473,7 +484,9 @@ export function buildData({me, ds}, {now = Date.now()} = {}) {
         finale: ds.finale || null,
         meters: {
             // losing the group (v0.58.0) is said once you're out of it too: alone is exactly where it happens
-            position: meter('position', pack(ds.positionW), (common === 'alone' && ds.positionState === 'dropping' && !ds.draftless ? null : common) || ds.positionState || 'none'),
+            // a split is said once you're out of it too: alone is exactly where it happens
+            position: meter('position', pack(ds.positionW), (common === 'alone' && ['dropping', 'split'].includes(ds.positionState) && !ds.draftless ? null : common) || ds.positionState || 'none',
+                            ds.split && ds.positionState === 'split' ? {split: {kind: ds.split.kind, startWt: ds.split.startWt, fresh: !!ds.split.fresh}} : {}),
             holding: meter('holding', pack(ds.holdingW), common || ds.holdingState || 'warming',
                            ds.holdingState === 'blocked' && ds.blockedStep ? {word: `step ${ds.blockedStep}`} : {}),   // the same words as Blocked
             pack: meter('pack', pack(ds.packW), draftless ? common : ds.packState || common || 'none'),
@@ -503,9 +516,11 @@ export function buildData({me, ds}, {now = Date.now()} = {}) {
             level: ds.level ? {value: ds.level.alongM, state: ds.level.free ? 'free' : ds.level.ring,
                                level: ds.level.boxed ? 'alarm' : ds.level.ring === 'inner' ? 'good' : null,
                                sideM: ds.level.sideM, alongM: ds.level.alongM, ring: ds.level.ring, boxed: ds.level.boxed,
-                               free: !!ds.level.free} :
+                               free: !!ds.level.free, ...(ds.level.split ? {split: ds.level.split} : {}),
+                               // the dot's color: what to do with power (PLAN §34), from the Power level
+                               tone: toneOf(ds.powerLevel)} :
                 {value: null, state: common || 'no-wheel', level: null},
-            powerLevel: ds.powerLevel && !common ? {value: ds.powerLevel.diffW, state: ds.powerLevel.word || 'ok', level: null,
+            powerLevel: ds.powerLevel && (!common || (ds.split && common === 'alone')) ? {value: ds.powerLevel.diffW, state: ds.powerLevel.word || 'ok', level: null,
                                                     diffW: ds.powerLevel.diffW, targetW: ds.powerLevel.targetW,
                                                     ...(ds.powerLevel.word ? {word: ds.powerLevel.word} : {})} :
                 {value: null, state: common || 'no-wheel', level: null},

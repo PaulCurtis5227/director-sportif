@@ -12,7 +12,7 @@
 
 import * as Common from '/pages/src/common.mjs';
 import {CHANNEL, DATA_VERSION} from './ds-data.mjs';
-import {gridGroups, slotView, GRID_DEFAULT_TILES} from './grid-fields.mjs';
+import {gridGroups, slotView, GRID_DEFAULT_TILES, GRID_TITLE, gridTitle} from './grid-fields.mjs';
 import {MAX_COLUMNS, cleanTiles, fieldCatalog, fitKey, layout} from './tiles.mjs';
 import {setStyles, windowFitter, tileEl, initTileEditor} from './window-ui.mjs';
 import {LevelDrawing, PowerDrawing} from './level-tiles.mjs';
@@ -30,8 +30,16 @@ export const GRID_DEFAULTS = {
     fitWindow: true,
     textScale: 100,
     sideUnit: 'ft',
+    windowName: '',
     tiles: GRID_DEFAULT_TILES,
 };
+
+function applyTitle(name) {
+    const t = gridTitle(name);
+    document.title = t;
+    const bar = document.querySelector('#titlebar .title');
+    if (bar) bar.textContent = t === GRID_TITLE ? 'DS Grid' : t;
+}
 
 /* Missing settings one key at a time (never settingsStore.setDefault: it only fills an empty store). */
 function applyDefaults() {
@@ -49,6 +57,7 @@ export async function main() {
     Common.initInteractionListeners();
     applyDefaults();
     const settings = Common.settingsStore.get();
+    applyTitle(settings.windowName);
     let latest = null;
     const groups = groupsFor(settings, () => latest);
     const all = groups.flatMap(g => g.fields);
@@ -159,6 +168,8 @@ export async function main() {
         if (['backgroundColor', 'solidBackground', 'backgroundAlpha', 'textScale'].includes(key)) {
             setStyles(Common.settingsStore.get(), columns);
             requestAnimationFrame(() => fitWindow({done: true}));   // only the text size changes the layout
+        } else if (key === 'windowName') {
+            applyTitle(Common.settingsStore.get('windowName'));
         } else if (key === 'fitWindow') {
             setStyles(Common.settingsStore.get(), columns);
             requestAnimationFrame(() => fitWindow({done: true, force: true}));   // switched on: fit now, as you asked

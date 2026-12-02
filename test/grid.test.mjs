@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gridGroups, slotView, GRID_DEFAULT_TILES, METER_OF} from '../pages/src/grid-fields.mjs';
+import {gridGroups, slotView, GRID_DEFAULT_TILES, METER_OF, GRID_TITLE, gridTitle} from '../pages/src/grid-fields.mjs';
 import {buildData} from '../pages/src/ds-data.mjs';
 import {fieldCatalog, cleanTiles, fitKey} from '../pages/src/tiles.mjs';
 
@@ -86,4 +86,14 @@ test('the Grid fits again only when its layout changes: a size you dragged stand
     assert.notEqual(fitKey(tiles.slice(1), 1, 100), key, 'a slot gone');
     assert.notEqual(fitKey(tiles.map(t => ({...t, size: 'small'})), 1, 100), key, 'a slot\'s size');
     assert.notEqual(fitKey(tiles.map(t => ({...t, note: true})), 1, 100), key, 'a word under a slot');
+});
+
+test('v0.74.3: a Grid window can be named, so OBS tells two apart; unnamed keeps the old title', () => {
+    assert.equal(GRID_TITLE, 'Director Sportif - Grid');
+    assert.equal(gridTitle(''), GRID_TITLE);
+    assert.equal(gridTitle(undefined), GRID_TITLE);
+    assert.equal(gridTitle('   '), GRID_TITLE);
+    assert.equal(gridTitle(42), GRID_TITLE);
+    assert.equal(gridTitle('  DS   Grid 2 '), 'DS Grid 2');
+    assert.equal(gridTitle('x'.repeat(100)).length, 60);
 });

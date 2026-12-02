@@ -112,10 +112,13 @@ test('"jump in 20": the countdown to the sprint window, with its seconds', () =>
     assert.equal(c.in, 20);
 });
 
-test('group shattering (2026-10-25) is its own call (v0.57.0: was a gap call)', () => {
-    const c = dsCall({meters: {position: {state: 'shatter'}}});
-    assert.equal(c.id, 'shatter');
-    assert.equal(c.word, 'group shattering');
+test('group shattering (2026-10-25) only shows since v0.75.0: "split" says the bunch leaving you (PLAN §34)', () => {
+    assert.equal(dsCall({meters: {position: {state: 'shatter'}}}), null);
+    assert.equal(dsCall({meters: {position: {state: 'leaving'}}}), null, 'the riders ahead riding away: no "gap opening"');
+    const c = dsCall({meters: {position: {state: 'split', split: {startWt: 1, fresh: true}}}});
+    assert.equal(c.id, 'split');
+    assert.equal(dsCall({meters: {position: {state: 'split', split: {startWt: 1, fresh: true}}}}, [], {finale: 'sprint'}), null, 'not after your jump');
+    assert.equal(dsCall({meters: {position: {state: 'gapping'}}}).word, 'gap');
 });
 
 test('v0.72.0: the anvil: "ANVIL in N", "ANVIL in 10" briefly over the finish, "ANVIL now"; never "ANVIL at jump"', () => {

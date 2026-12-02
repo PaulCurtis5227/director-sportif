@@ -39,10 +39,15 @@ Each shows a number, and a word under it when there's something to do ("back off
 - **Surface**: the watts the road under you costs your tires beyond pavement (wood, dirt, cobbles…).
 - **FRC**: your reserve above FTP, from your power ("low", "empty").
 - **Position level** and **Power level** (new, drawings, never spoken): where to sit and the power that gets you
-  there. Position level: the bubble is you, the cross the best seat behind your wheel (wheel gap 3–4 m, in its line),
-  forward is up; the inner ring turns green on the seat, the outer ring is still drafting, its dashed edge the danger
-  line (half the draft); red in the wheel's box, gray with no wheel. Power level: the dot is your power against what
-  gets you to the seat, more power drives it up; under it what to add or take off (+30 / −40), "jump" when the gap
+  there. Position level: steer to the dot. You are the mark in the middle; the dot is the best seat behind your
+  wheel (wheel gap 3–4 m, in its line), forward is up: dot up, move up; dot left, move left. Past an edge it becomes an
+  arrow on that edge pointing the way. The inner ring lights up when the dot is in it (on the seat), the outer ring is
+  still drafting, its dashed top edge the danger line (half the draft); the dot turns square when you are in a wheel's
+  box, gray with no wheel. The level keeps its wheel for 3 s while it still gives half the best draft, so it doesn't
+  jump with every wheel change. Its color says what to do with power: white hold, orange more (brighter orange: jump),
+  blue ease. When the bunch is leaving you (a split) the seat becomes the back of the bunch, so the dot jumps to the
+  top edge, a tail trailing it: the faster they leave, the longer it is. Power level: the dot shows what gets you to the
+  seat, up for more power, down for less; under it what to add or take off (+30 / −40), "jump" when the gap
   grows past the danger line, "coast" to drift back. "Jump" starts at a share of your max power (settings, You tab:
   Jump over, 50%; never under your FTP).
 - **Director**: the one call to act on now. Plus a word slot per meter, and power, speed, draft, cadence, heart rate
@@ -70,8 +75,12 @@ windows always show it. Times are in seconds, never meters.
 - **The road**: "dirt in 15 for 40"; in a race, "supertuck in 6" while you gain speed and "coast" when you're fast enough to supertuck; bends: "left in 6" (be on the left by the bend, 6 s on) when the
   inside is open and moving over gains ground after the draft it costs (alone too, and in the finish), nothing when you're on the
   inside already; each bend its own call, so two bends the same way are both said.
+- **Gap and split**: "gap" is you and your wheel (your wheel gap past the best seat and growing: close it). "Split" is
+  the bunch leaving you: drawing away over half a minute while you ride under their power (a climb where it looks
+  fine), or a hole opening in a surge with the riders beyond it going faster. Said once per split; the Position level
+  shows it after. While it's on: no "back off" or "coast", and the Power level asks for what keeps you with the bunch.
 - **Which calls you hear** is yours, call by call, on the Calls tab (a chime, the voice, both or neither). A fresh install
-  doesn't speak "ease off", "drop back", being passed or "group shattering": they stay on screen, and the Wheel gap tile
+  doesn't speak "ease off", "drop back" or being passed: they stay on screen, and the Wheel gap tile
   turns red when you push into the wheel ahead (green in the good seat, 3–4 m; yellow under 2 m or past 6 m).
   While you move up through the group (1 km/h or more faster than it), the director never says "ease off" or "drop back".
   Bends have their own timing: turn them on and you hear every one.
@@ -80,7 +89,7 @@ windows always show it. Times are in seconds, never meters.
 - **Habits**, now and then: "use edge", "sit in", "get in line", "ease off", "give room" (under a meter off the wheel).
 
 On a bike that gets no draft (a TT bike in a group ride, or any bike in a time trial) the pack calls go quiet by
-themselves after 20 s on a wheel with no draft: no "gap opening" or "drop back" for a draft you don't get.
+themselves after 20 s on a wheel with no draft: no "gap" or "drop back" for a draft you don't get.
 
 When you join an event, the Director Sportif window asks whether its bike type is right (Sauce doesn't say which bike
 you ride); in a time trial a bike that isn't a TT bike turns it red.
@@ -231,7 +240,8 @@ Keep a card to course facts.
 OBS can be closed or started later: the Director Sportif retries every 30 s and a missing OBS never breaks a ride.
 
 **On stream:** capture the **Director Sportif — Grid** window in OBS (its window title never changes, so a window
-capture keeps finding it). For a clean overlay, turn on **Solid background** in the Grid's Look settings and key out
+capture keeps finding it). With two Grids open, give each its own **Window name** in its Look settings (e.g. "DS Grid
+2"): OBS tells windows apart by title. For a clean overlay, turn on **Solid background** in the Grid's Look settings and key out
 the color.
 
 ## Develop
