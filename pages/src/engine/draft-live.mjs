@@ -24,6 +24,7 @@
  */
 
 import {effectiveDraft, excessShare} from './effective-draft.mjs';
+import {RHO} from './model/constants.mjs';
 export const CAP_K = 0.01286;
 export const AT_CAP = 0.97;             // fraction of cap that counts as "at max"
 export const LANE_OFFLINE = 50000;      // |Δ roadPosition| beyond which you're beside, not behind
@@ -66,7 +67,7 @@ export function gapCeiling(gap) {
  * What firing DRAFTBOOST now would gain, if you hold position:
  * {boostedQ, gainW, gainKj, verdict: 'useless'|'save'|'use', text}
  */
-export function boostOutlook({q, aheadGap, ahead20, v, cap, rho = 1.225, groupSize = null}) {
+export function boostOutlook({q, aheadGap, ahead20, v, cap, rho = RHO, groupSize = null}) {
     if (!cap || q == null || !(v > 0)) {
         return {boostedQ: null, gainW: null, gainKj: null, verdict: null, text: 'boost value unknown (no draft cap yet)'};
     }
@@ -150,7 +151,7 @@ export function predictedCap({heightCm, weightKg}) {
 }
 
 /* r = draftW / (½ρv³): draft expressed as m² of drag area removed. */
-export function draftArea(draftW, v, rho = 1.225) {
+export function draftArea(draftW, v, rho = RHO) {
     return v > 1 ? (draftW || 0) / (0.5 * rho * v ** 3) : 0;
 }
 
@@ -166,7 +167,7 @@ function percentile(values, p) {
  * via `cap` to start warm.
  */
 export class DraftTracker {
-    constructor({cap = null, rho = 1.225} = {}) {
+    constructor({cap = null, rho = RHO} = {}) {
         this.rho = rho;
         this.savedCap = cap;
         this.buffer = [];

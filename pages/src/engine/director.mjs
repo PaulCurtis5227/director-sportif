@@ -21,6 +21,7 @@
 import {smoothedGrades, secsTo} from './pacing-cue.mjs';
 import {gapBetween} from './wheels.mjs';
 import {FrcBalance} from './frc-live.mjs';
+import {RHO, G, ROAD_CRR, BIKE_KG} from './model/constants.mjs';
 
 // The foot is estimated a few seconds late (the grade is smoothed over 40 m; race replay: "59 s" when the real foot
 // was 53–55 s away), so the windows are set ~5 s early on the estimate to land on 60–45 s real.
@@ -397,7 +398,7 @@ export const ftpKick = T => (T <= FTP_KICK.nearS ? FTP_KICK.nearKmh : SETTLED.ki
 /* m/s² you slow by at power W, speed v m/s (flat): (air + rolling − power) / v / mass; 0 if the power holds it. */
 export function decelAt(powerW, v, {cda, crr, massKg}) {
     if (!(v > 1) || !(cda > 0) || !(massKg > 0)) return SETTLED.coastMs2;
-    const needW = 0.5 * 1.225 * cda * v ** 3 + (crr || 0.004) * massKg * 9.80665 * v;
+    const needW = 0.5 * RHO * cda * v ** 3 + (crr || ROAD_CRR) * massKg * G * v;
     return Math.max(0, (needW - (powerW || 0)) / v / massKg);
 }
 
@@ -453,12 +454,12 @@ const EFFORTS = ['light', 'medium', 'hard'];
 export function wheelJump(closer, v, ftpW, model) {
     if (!closer || !(ftpW > 0) || !model || !(model.cda > 0)) return null;
     const dKmh = closer.closeKmh;
-    const vT = v + dKmh / 3.6, m = model.massKg + 7, c = (model.crr || 0.004) * m * 9.80665;
+    const vT = v + dKmh / 3.6, m = model.massKg + 7, c = (model.crr || ROAD_CRR) * m * G;
     // their gain on you while you get up to their speed at powerW, and how long it takes (Infinity: never)
     const accel = powerW => {
         let u = v, gain = 0, t = 0;
         while (u < vT && t <= WHEEL_JUMP.maxAccelS * 3) {
-            const a = (powerW / Math.max(u, 1) - 0.5 * 1.225 * model.cda * u * u - c) / m;
+            const a = (powerW / Math.max(u, 1) - 0.5 * RHO * model.cda * u * u - c) / m;
             if (a <= 0.01) return {gain, t: Infinity};
             u = Math.min(vT, u + a * 0.1);
             gain += (vT - u) * 0.1;
@@ -837,11 +838,11 @@ export class SprintCoach {
  * on, speed alone said "away" to 500 m; 15 kJ right from 2 km, 25–40 kJ wrong. One flyer: shown, not spoken.
  * Others' power is used live only; nothing is kept.
  */
-export const FLYER = {frcKJ: 20, fromM: 3000, minM: 10, maxM: 400, groupM: 6, minFtp: 0.9, crr: 0.004, bikeKg: 8, staleMs: 60_000};
+export const FLYER = {frcKJ: 20, fromM: 3000, minM: 10, maxM: 400, groupM: 6, minFtp: 0.9, crr: ROAD_CRR, bikeKg: BIKE_KG, staleMs: 60_000};
 
 /* Does a rider gM ahead of your group's front reach the line first? {away, caughtAtM (to the line; null if away)} */
 export function flyerOutlook({dF, vF, pF, ftp, massKg, leftJ, frcJ}, vP, dP) {
-    const G = 9.80665, DT = 0.25, c = FLYER.crr * massKg * G;
+    const DT = 0.25, c = FLYER.crr * massKg * G;
     const k = Math.max(0.05, (pF / Math.max(vF, 3) - c) / Math.max(vF, 3) ** 2);   // ½ρCdA(1 − draft) that fits now
     let xF = 0, xP = 0, v = vF, def = frcJ - leftJ, t = 0;
     while (xF < dF && t < 600) {

@@ -35,7 +35,8 @@
  * less any rider beside you. Already within ALREADY_INSIDE_M of the inside edge: state 'inside' (nothing to steer).
  */
 import {ROAD_M} from './blocking.mjs';
-import {UNIT_PER_M} from './pack-cost.mjs';
+import {UNIT_PER_M, DEFAULT_RIDER} from './pack-cost.mjs';
+import {RHO} from './model/constants.mjs';
 import {leads} from './wheels.mjs';
 
 export const BEND_BIN = 2500;          // roadCompletion units per spot (as surface-live.mjs)
@@ -565,7 +566,7 @@ export function bendCue(bend, lat, ctx = {}) {
         Math.abs(bend.angleDeg) < BEND_MIN_DEG) {
         return none;
     }
-    const {v = 10, q = 0, cap = 0.14, cda = 0.28, fRollN = 3.5, rho = 1.225} = ctx;
+    const {v = 10, q = 0, cap = 0.14, cda = DEFAULT_RIDER.cda, fRollN = 3.5, rho = RHO} = ctx;
     const rad = Math.abs(bend.angleDeg) * Math.PI / 180;
     const side = bend.right ? 'right' : 'left';
     const head = `${side === 'right' ? 'Right' : 'Left'} bend in ${Math.round(bend.startM)} m (${Math.round(Math.abs(bend.angleDeg))}°)`;

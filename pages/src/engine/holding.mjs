@@ -7,6 +7,8 @@
  * carry it without the rest of the live model), and the "moving up / drifting back / holding place" state.
  */
 
+import {G} from './model/constants.mjs';
+
 export const HOLD_BAND_W = 20;   // the ± band Holding reads as "holding" (live-model.mjs WASTE_BAND_W, same value)
 
 /*
@@ -66,7 +68,7 @@ export class HoldingMeter {
             need += dt * t[k].steady;
         }
         const m = b.m;
-        const energy = 0.5 * m * (b.v ** 2 - a.v ** 2) + m * 9.80665 * (b.alt - a.alt);
+        const energy = 0.5 * m * (b.v ** 2 - a.v ** 2) + m * G * (b.alt - a.alt);
         return {wastedW: (P - need - energy) / T, bandW: HOLD_BAND_W, valid, warmedUp: T >= windowS * 0.8, seconds: T};
     }
 }

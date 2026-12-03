@@ -14,6 +14,7 @@
  * Pure (no Sauce imports): the loader is passed in, so this runs headless.
  * The route's roads in order (routeSections; v0.46.1): the surface ahead follows them past a junction (road-map.mjs).
  */
+import {RHO, G} from './engine/model/constants.mjs';
 
 export const TRACE_STEP_M = 5;   // the traced profile: a point every this many meters
 
@@ -186,8 +187,6 @@ export function curvyStretch(pts, minDegAt, o = S_CURVE) {
     return null;
 }
 
-const RHO = 1.225;
-const G = 9.80665;
 
 /* Speed (m/s) at power P on grade g: P = (½ρ·CdA·v² + m·g·(Crr + grade))·v, solved by bisection. */
 export function speedAt(P, grade, {massKg, cda, crr}) {

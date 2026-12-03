@@ -24,46 +24,14 @@
 
 import {leads} from './wheels.mjs';
 
-export const UNIT_PER_M = 113513;      // roadPosition units per meter sideways
-export const BIKE_LENGTH_M = 1.5;      // center to center − wheel gap
-export const BOX_FLOOR = 0.08;         // the draft Zwift applies in the full box, share of your air drag (research/2026-11-16/
-                                       // box-fit.mjs: one rider ahead, holding, 1–2.5 m c-c: 31–37% shown, 8–9% applied)
-export const BOX_WHEEL_TOP = 0.34;     // v0.76.0: the box cuts the draft only up to this share of air (one wheel's draft);
-                                       // above it (riders further ahead, a van) the draft gets through
-// the shape, free (box-fit.mjs: 943k steady steps, 93k holding one rider's speed, zero = riders in the same groups with
-// nobody ahead; the share of (shown − BOX_FLOOR) not applied): along, center to center
-export const BOX_ALONG = [[0, 0], [0.25, 0.7], [0.5, 0.75], [1.0, 1], [2.25, 1], [2.5, 0.9], [3.0, 0.63], [3.5, 0.36],
-                          [4.0, 0.3], [4.5, 0.14], [5.0, 0.05], [5.25, 0]];
-export const BOX_FULL_FROM_M = 1.0;    // full from here...
-export const BOX_FULL_TO_M = 2.25;     // ...to here, then fading
-export const BOX_HALF_M = 3.24;        // half of it here (the "you're about to be in it" mark)
-export const BOX_TO_M = 5.25;          // nothing from here
-// sideways the cut is bounded by the draft, which already fades (0.25–0.5 m 27% of air, 0.75 m+ ~0): full to 0.6 m
-export const BOX_FULL_SIDE_M = 0.6;    // full within this far to the side of their line...
-export const BOX_NONE_SIDE_M = 0.8;    // ...fading to nothing here
-export const OPENING_KMH = -0.3;       // you minus them: slower than this = dropping back, no box
-export const THROUGH_KMH = 3;          // closing this much faster: coming through, no box (block-rule.mjs)
-export const CLOSING_MIN_KMH = 0.1;    // closing at least this fast counts as "on the way in"
+import {UNIT_PER_M, BIKE_LENGTH_M} from './model/constants.mjs';
+import {BOX_FLOOR, BOX_WHEEL_TOP, BOX_ALONG, BOX_FULL_FROM_M, BOX_FULL_TO_M, BOX_HALF_M, BOX_TO_M, BOX_FULL_SIDE_M,
+        BOX_NONE_SIDE_M, OPENING_KMH, THROUGH_KMH, CLOSING_MIN_KMH, boxShare, boxW} from './model/box.mjs';
+
+// the box's rule and shape are the model's (model/box.mjs, docs/PLAN.md §35); this file reads it off the riders around you
+export * from './model/box.mjs';
+export {UNIT_PER_M, BIKE_LENGTH_M};
 export const LOOK_M = 15;              // riders further ahead than this are not watched for the box
-
-/* How much of the box this spot is in (0..1), from along (center to center, m) and aside (m, either side); speed aside. */
-export function boxShare(along, aside) {
-    if (!(along > 0 && along < BOX_TO_M)) return 0;
-    let lengthwise = 0;
-    for (let i = 1; i < BOX_ALONG.length; i++) {
-        const [a0, f0] = BOX_ALONG[i - 1], [a1, f1] = BOX_ALONG[i];
-        if (along <= a1) { lengthwise = f0 + (f1 - f0) * (along - a0) / (a1 - a0); break; }
-    }
-    const a = Math.abs(aside);
-    if (a <= BOX_FULL_SIDE_M) return lengthwise;
-    if (a >= BOX_NONE_SIDE_M) return 0;
-    return lengthwise * (BOX_NONE_SIDE_M - a) / (BOX_NONE_SIDE_M - BOX_FULL_SIDE_M);
-}
-
-/* The box's cost (W): the draft not applied, for Zwift's reported draftW (W) and your undrafted air drag airW (W): the
-   draft between BOX_FLOOR and BOX_WHEEL_TOP of air (v0.76.0: draft above the top gets through). */
-export const boxW = (draftW, airW, share = 1) => (Number.isFinite(draftW) && Number.isFinite(airW) && airW > 0 && share > 0 ?
-    share * Math.max(0, Math.min(draftW, BOX_WHEEL_TOP * airW) - BOX_FLOOR * airW) : 0);
 
 /*
  * You against the riders ahead on your road and direction: {share (0..1, the box you are in now), rider (the rider whose

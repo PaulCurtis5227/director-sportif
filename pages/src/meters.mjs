@@ -213,6 +213,11 @@
  * v0.71.1 (2026-11-22, the user: "OBS started when I entered pen the first time about 25 minutes before the race", "the calls for the race start were 3 or for seconds later than the zwift count down"): OBS with the race only once it is due (obsDue: AUTO_LEAD_S before the start, the race moving, or the start not known; a start being looked up waits), in startRec too (Record all the time began a free-ride recording in the pen while the start was looked up, and OBS with it); join reminders on Zwift's countdown, ~3.5 s ahead of the listed start (join-watch.mjs ZWIFT_AHEAD_S; the text showed at countdown 56), plus the voice's lead (joinLeadS: chime, voice start, words before the number, Audio delay) and half a tick.
  * v0.72.2 (2026-11-26 ZRacing stage 3, 5 laps on Watopia Islands; the user: "Didn't hear the call that the race was decided", "The last thing I want to hear near the end of a sprint is empty"): the distance left from Zwift's progress in lap races too (progress-left.mjs: progress runs over the whole event, within 8 m; one-lap only before, so no finish calls at all); no FRC "low" / "empty" in the finish (ds-data); after your jump All words is the call only, past the line nothing (grid-fields allWords, data.finale); no "keep going" once told to ease (EM v0.77.1 director.mjs SprintCoach eased). Replay: "top ten in 105", "jump in 45", "AERO now", "keep going", "ease to FTP" at 51 m, silent after the line.
  * v0.72.1 (2026-11-24 ZRL, Sauce gave no other riders all race; the user: "yes, add that to the DS"): an event whose organizer turned Sauce off (#nooverlays / #hidethehud: Sauce sends no other riders for the event) says so at once in the gap note, until "I know" (gap-note.mjs sauceOffTag); the recording's event record carries sauceOff: the tag.
+ * v0.75.1 (2026-12-01 ZRL R2 Gentil 8, the user: "The message in the pen said I didn't have one"): race cards load again when the route is already cached (race-cards-live.mjs sauceRouteName: Sauce's getRoute returns the route itself, not a promise, once looked up, and the card lookup's .then threw; since route-ahead (v0.72.3) looked the route up first, every card, shipped or imported).
+ * v0.75.2 (2026-12-02, docs/PLAN.md §35 step 1): the one Zwift model (engine/model/, model 1.0.0): every physics number in one folder, shared with the Data Tap, the site and the reports; the bike 5 kg, the size CdA and road Crr 0.0042 wherever a rider's are unknown. Replayed 12-01 / 11-26 / 11-22: every meter, word and call the same.
+ * v0.76.0 (2026-12-02, docs/PLAN.md §35 step 3): the model's fitted draft curve replaces the DS's crude step curve (engine/gap-curve.mjs is now the Data Tap's, synced; no live learning in the DS: GapCurve learn false). Replayed 12-01 / 11-26 / 11-22: Position 1.1–2.6 W mean different (max 11 W), its state on ~5% of ticks ("good" a little less, "too close" / "unsteady" a little more), episodes within ±9 a race.
+ * v0.76.1 (2026-12-02, model 1.1.0): road tyres on snow / ice roll as pavement (measured 2026-11-21; was Zwift Insider's 0.0055): the surface meter on ice ~18 W less at 60 km/h, the "ice" call kept; the model also holds the race supertuck's drag (CdA × 0.75, unused by the DS yet).
+ * v0.77.0 (2026-12-02, model 1.2.0): the draft by place, measured (2nd wheel, 3rd, deep, all places; the average second against each rider's own CdA): Position's best spot and savings follow it. Replayed 12-01 / 11-26 / 11-22: Position 1.8–2.7 W mean, episodes within ±9 a race ("good" a little more often); the best seat about 3–4 m Wheel gap (2.5–4.5 at 30 km/h).
  * v0.75.0 (PLAN §34; 2026-11-29 race, the user: "Followed it off the back and got dropped", "make it two separate calls, gap (as in my gap to my wheel), or split (the pack is breaking up)"): "split" (split-watch.mjs SplitWatch: the bunch drawing away over 30 s while you ride 0.5 W/kg+ under it, or a hole opening in a surge with the riders beyond faster and pushing more; also the hole in front of your wheel, GapWatch, and losing the group, DropWatch), said once per split (call type split, took your Gap opening choices); "gap" = your wheel gap past the seat and growing (WheelGapWatch); "group shattering" and the riders ahead riding away only show. While split: no "back off", "ease off", "drop back", "coast", the Power level's target the bunch (levels.mjs splitPower), the Position level's seat the back of the bunch (the dot snaps there, a tail up as long as they leave fast). The dot's color from the Power level (white hold, orange more / jump, blue ease; Okabe–Ito), square in the box, the seat's ring by brightness. No split after your jump or past the line.
  * v0.72.0 (2026-11-22, the user: "Add the anvil power up to ds"): the anvil you hold is called before a descent (powerup-cue.mjs anvilCue / AnvilPick, meter-engine ds.anvil, ds-data): "ANVIL in N" from ANVIL_CALL_S 60 s, "ANVIL now" at the start of the 15 s that drops the most (its kilos are a push: the energy of them dropping, docs/FINDINGS.md 2026-11-22), to the bottom of the descent or the next arch; a passed drop doesn't silence the next one (Jarvis comes in two); never "ANVIL at jump" (nothing on a flat finish). Replay 11-22: called on all 4 Jarvis descents, silent on the flat (the user fired 3 there and 2 still climbing). EM v0.77.0: blocking.mjs withPowerUp anvil as a push (mGrav).
  */
@@ -230,7 +235,7 @@ import {engineCall, engineCalls, Announcer, BEND_LANE, CALL_TYPES, deliveryGridH
 import {buildData, CHANNEL} from './ds-data.mjs';
 import {allWords} from './grid-fields.mjs';
 import {RouteAhead, sauceRouteLoader} from './route-ahead.mjs';
-import {RaceCards, cardEntries, loadEntry, importCard} from './race-cards-live.mjs';
+import {RaceCards, cardEntries, loadEntry, importCard, sauceRouteName} from './race-cards-live.mjs';
 import {SegmentCards} from './segment-live.mjs';
 import {CaptureRecorder} from './capture.mjs';
 import {Checkpoint, idbStore, leftovers, recoveredBlob, CHECKPOINT_S} from './engine/checkpoint.mjs';
@@ -252,7 +257,7 @@ import {JoinWatch, ServerClock, upcomingSignups, wordsBeforeNumber} from './join
 import {SwapCoach, goSOf} from './swap.mjs';
 import {DeckSwap, DECK_SWAP_KEY} from './deck-swap.mjs';
 
-export const DS_VERSION = '0.75.0';
+export const DS_VERSION = '0.77.0';
 const SEGMENT_TAIL_S = 15;   // a pass's recording runs this long past the line
 const RESULT_TRIES = 4, RESULT_WAIT_MS = 3000;   // your result: asked up to 4 times, 3 s apart, when the recording stops
 // Zwift's event types with race physics (Sauce src/stats.mjs eventRaceTypes)
@@ -606,7 +611,7 @@ export async function main() {
     };
     const segmentCards = new SegmentCards({cards: importedCards, segment: id => Common.rpc.getSegment(id), roadMap, planFor: cardPlan, onPass});
     const raceCards = new RaceCards({fetchJSON,
-                                     routeName: routeId => Common.getRoute(routeId, {prelude: 'leadin'}).then(r => r && r.name),
+                                     routeName: sauceRouteName((id, o) => Common.getRoute(id, o)),
                                      planFor: cardPlan,
                                      imported: importedCards,
                                      segments: segmentCards,

@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {RaceCards} from '../pages/src/race-cards-live.mjs';
+import {RaceCards, sauceRouteName} from '../pages/src/race-cards-live.mjs';
 import {directorCalls} from '../pages/src/ds-data.mjs';
 import {dsCall} from '../pages/src/calls.mjs';
 
@@ -115,4 +115,22 @@ test('the card list: shipped entries plus imported cards, each carrying its card
     const card = await loadEntry(fetchJSON, list[1]);
     assert.deepEqual(card.items.map(i => i.km), [3.5, 10.3]);
     await assert.rejects(loadEntry(fetchJSON, cardEntries([], [ownCard({items: [{km: 'x', kind: 'sprint', name: 'bad'}]})])[0]), /bad km/);
+});
+
+test('the route name from Sauce getRoute: a promise (first look) or the route itself (cached), both find the card', async () => {
+    // Sauce's common.mjs getRoute: a promise until the route arrives, then the route object (2026-12-01: .then threw)
+    const cache = new Map();
+    const getRoute = id => {
+        if (!cache.has(id)) cache.set(id, Promise.resolve({id, name: 'Urumaze'}).then(r => (cache.set(id, r), r)));
+        return cache.get(id);
+    };
+    const name = sauceRouteName(getRoute);
+    assert.equal(await name(1), 'Urumaze', 'first look: a promise');
+    assert.ok(!(cache.get(1) instanceof Promise), 'now cached as the route itself');
+    assert.equal(await name(1), 'Urumaze', 'cached: the route itself');
+    assert.equal(await sauceRouteName(() => null)(9), null, 'no route');
+    const cards = new RaceCards({fetchJSON, routeName: name});
+    cards.call({routeId: 1, eventDistance: 7300, eventSubgroupId: 7});
+    await settle();
+    assert.equal(cards.call({routeId: 1, eventDistance: 7300, eventSubgroupId: 7}, {v: 11})?.item.name, 'Tower Sprint');
 });

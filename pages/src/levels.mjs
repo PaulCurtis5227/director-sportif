@@ -30,6 +30,7 @@
  * word: 'jump' over the jump line (the higher of jumpPct × Pmax and FTP; Pmax empty = 4.5 × FTP), 'coast' at 0 W.
  * diffW: rounded to 10 W; 0 under the power noise (NOISE_W).
  */
+import {G} from './engine/model/constants.mjs';
 
 export const LEVEL = {bestGapM: 3, innerGapM: [2, 4], innerSideM: 0.6, outerSideM: 0.8, outerWideSideM: 1.6,
                       overlapGapM: -1, dangerGapM: 8.5, bikeM: 1.5, boxedShare: 0.5};
@@ -58,7 +59,6 @@ export function freeLevel(sideM = null, o = LEVEL) {
     return {sideM: side, alongM: 0, ring: Math.abs(side) <= o.innerSideM ? 'inner' : 'outer', boxed: false, free: true, bend: Number.isFinite(sideM)};
 }
 
-const G = 9.80665;
 export const POWER_LEVEL = {lagS: 3, driftKmh: 0.75, tauS: 10, dangerGapM: 8.5, bestGapM: 3, dangerTauS: 4, reachS: 5,
                             frcLowJ: 3000, jumpPct: 0.5, pmaxPerFtp: 4.5, noiseW: 20, selfDecayMps: 0.3, selfMoveM: 0.4,
                             lineM: 0.8, histS: 4, bikeM: 1.5};

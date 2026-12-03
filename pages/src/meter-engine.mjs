@@ -83,6 +83,7 @@
  *   settling      you just teleported (group hop): power and speed don't match for ~15 s
  */
 
+import {RHO, G} from './engine/model/constants.mjs';
 import {freshEntries, DraftClassifier} from './engine/riders-live.mjs';
 import {wheelsAhead, gapBehind} from './engine/wheels.mjs';
 import {RoadGaps} from './engine/road-gaps.mjs';
@@ -111,7 +112,7 @@ export const TUCK_SOON = {windowS: 3, minGainKmhS: 0.2, soonS: 15};
  * REACH_STEP_S from P = (½ρ·CdA·v² + m·g·(Crr + grade))·v, the grade from the profile ahead (alt over ±20 m) or the
  * grade now off a profile. No speed within soonS = no countdown. Drafting doesn't count (no tuck in the draft).
  */
-const RHO = 1.225, G = 9.80665, REACH_STEP_S = 0.5;
+const REACH_STEP_S = 0.5;
 export function tuckReachS({kmh, targetKmh, power, model, grade = 0, ahead = null, maxS = TUCK_SOON.soonS}) {
     if (!(model && model.massKg > 0 && model.cda > 0) || !Number.isFinite(kmh) || !Number.isFinite(targetKmh)) return null;
     const pts = Array.isArray(ahead) ? ahead.filter(p => Number.isFinite(p.d) && Number.isFinite(p.alt)) : [];
@@ -281,7 +282,8 @@ export class MeterEngine {
      * raceFor(me): true in a race event (Zwift's race physics), false outside one, null not known yet. The supertuck
      * pays only in races (Zwift Insider: about as aero as the AERO power-up there; outside races no drag cut, measured).
      */
-    constructor({gapCurve = new GapCurve(), modelFor = me => riderModel({athlete: me.athlete}), roadMap = null,
+    // the model's draft curve, not learning in the race (docs/PLAN.md §35 step 3; the Data Tap's learns)
+    constructor({gapCurve = new GapCurve({learn: false}), modelFor = me => riderModel({athlete: me.athlete}), roadMap = null,
                  routeAhead = null, raceCards = null,
                  fitnessFor = me => ({ftpW: me.athlete && me.athlete.ftp, frcJ: FRC_DEFAULT_KJ * 1000}),
                  raceFor = () => null} = {}) {
@@ -448,7 +450,7 @@ export class MeterEngine {
         // your draft quality (share of your cap): the finish, bends, and which wheel gives it
         const cap = me.athlete && me.athlete.height > 0 && me.athlete.weight > 0 ?
             predictedCap({heightCm: me.athlete.height, weightKg: me.athlete.weight}) : null;
-        const draftQ = cap && v > 3 ? (s.draft || 0) / (cap * 0.5 * 1.225 * v ** 3) : null;
+        const draftQ = cap && v > 3 ? (s.draft || 0) / (cap * 0.5 * RHO * v ** 3) : null;
         // v0.60.1: the wheel giving you draft, in line or a little aside (wheel-pick.mjs); wheels.mjs's in line is 0.44 m
         const inline = near(this.wheelPick.update(entries, me, {q: draftQ}));
         const levelWheel = near(this.levelPick.update(entries, me, {q: draftQ}));
@@ -537,7 +539,7 @@ export class MeterEngine {
                                                              groupSize: L.size, groupAhead: L.ahead, gapM: L.gapAhead, kmh: s.speed || 0});
         const offBack = (offNow && s.worldTime - this.offBackFrom >= OFF_BACK.holdS * 1000) || dangling;
         if (settling) this.block.reset();
-        const blkRead = this.block.update({wt: s.worldTime, v, massKg: model.massKg, draftW: s.draft || 0, airW: model.cda * 0.5 * 1.225 * v ** 3, box: sit ? sit.box : null,   // v0.67.0: the box
+        const blkRead = this.block.update({wt: s.worldTime, v, massKg: model.massKg, draftW: s.draft || 0, airW: model.cda * 0.5 * RHO * v ** 3, box: sit ? sit.box : null,   // v0.67.0: the box
                                            powerUp: s.activePowerUp, coffee: s.coffeeStop});
         // the measured loss stays (blockedW); only the cue goes while they ride away
         const blk = (away || drop || bridging || flyer || split) && blkRead.blocked ? {...blkRead, blocked: false} : blkRead;
@@ -697,7 +699,7 @@ export class MeterEngine {
         };
         const pave = crrOf('pavement');
         const surfaceW = surface && surface !== 'pavement' && crrOf(surface) != null ?
-            Math.max(0, (crrOf(surface) - pave) * model.massKg * 9.80665 * Math.max(v, 1)) : 0;
+            Math.max(0, (crrOf(surface) - pave) * model.massKg * G * Math.max(v, 1)) : 0;
         let surfaceAhead = null;
         // on a rough surface too: the next different one after it (v0.66.1: brick onto cobbles onto dirt got no "dirt in N")
         if (this.roadMap && me.self && !settling) {
@@ -747,7 +749,7 @@ export class MeterEngine {
                 const fromMap = onMapAhead && onMapAhead.pts.length >= 4;
                 const candidates = fromMap ? bendsAlong(onMapAhead.pts).filter(x => Math.abs(x.angleDeg) >= BEND_MIN_DEG && x.startM >= BEND_LOOK_M[0])
                     : [this.bendMap.nextBend(s, 200, undefined, sections)].filter(Boolean);
-                const ctx = {v, q: draftQ ?? 0, cap: cap ?? 0.14, cda: model.cda, fRollN: model.crr * model.massKg * 9.80665,
+                const ctx = {v, q: draftQ ?? 0, cap: cap ?? 0.14, cda: model.cda, fRollN: model.crr * model.massKg * G,
                              lookM: fromMap ? lookM : undefined};
                 const curv = turn / ((L0 + L1) / 200), edges = this.rails.edgesAt(s);
                 // the first bend in reach that is worth a word: one not worth it doesn't hide the next (2026-11-13 20:18,

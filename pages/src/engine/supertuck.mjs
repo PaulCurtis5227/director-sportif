@@ -14,31 +14,10 @@
  * bug to file with Zwift (the graphic shows, the drag doesn't change).
  */
 
-export const TUCK = {
-    minKmh: 58,         // Zwift Insider: ~36 mph
-    maxGrade: -0.03,    // −3% or steeper
-    maxW: 11,           // under 11 W
-    showKmh: 45,        // below this "+x km/h to tuck" is no use: blank
-    coastKmh: 40,       // coasting from here up is the tuck's comparison (air drag dominates the balance)
-    noFrames: ['tt', 'mtb'],
-};
+import {TUCK, tuckState} from './model/supertuck.mjs';
+import {RHO, G} from './model/constants.mjs';
 
-/*
- * Your tuck state now. kmh, grade (fraction), power (W), draft (W, Zwift's), bike (rider-model id).
- * {state: 'tucked' | 'ready' (fast enough, still pedaling: stop) | 'build' (needKmh more) | 'draft' (in the draft:
- * no tuck) | 'frame' (a TT or MTB frame), needKmh} or null off a descent.
- */
-export function tuckState({kmh, grade, power, draft = 0, bike = null, powerUp = null} = {}) {
-    if (!Number.isFinite(kmh) || !Number.isFinite(grade) || grade > TUCK.maxGrade) return null;
-    if (TUCK.noFrames.includes(bike)) return {state: 'frame', needKmh: null};
-    if (kmh < TUCK.showKmh) return null;
-    if ((draft || 0) > 0) return {state: 'draft', needKmh: null};
-    if (kmh >= TUCK.minKmh) return {state: (power || 0) < TUCK.maxW ? 'tucked' : 'ready', needKmh: 0};
-    return {state: 'build', needKmh: TUCK.minKmh - kmh};
-}
-
-const RHO = 1.225;
-const G = 9.80665;
+export {TUCK, tuckState};
 export const TUCK_MIN_S = 3;   // seconds of each kind before a CdA is shown
 
 /*

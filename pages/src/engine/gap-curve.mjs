@@ -1,22 +1,44 @@
 /*
- * Director Sportif — a Sauce for Zwift mod.
+ * Efficiency Meter — a Sauce for Zwift mod.
  * Copyright (C) 2026 Paul Curtis
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Real draft saving by gap to the bike ahead: Zwift's reported draft (as a share of your air drag) minus a "too
- * close" penalty in watts, from a crude step curve. Its own module, not a copy of the Efficiency Meter's
- * (scripts/sync-ds-engine.mjs DS_OWN): no learning; checked against the full model over seven rides (Efficiency
- * Meter docs/PLAN.md §14).
+ * Real draft saving by gap to the bike ahead, learned live from every rider around you.
  *
- * Position's zero is not this curve's best spot but what the best-placed rider in your group really saves
- * (groupShare): reported draft − pack cost (pack-cost.mjs), the same price Holding and the Pack cost meter put on a
- * spot. The curve places the best spot for advice and stands in until the group zero is there.
+ * Real saving (W) = Zwift's reported draft − a "too close" PENALTY in watts. Pack data of 3 rides (2026-09-29
+ * race, 09-28 and 10-02 pacer rides; riders matching their group's speed, flat road; scratchpad pen-cal.mjs):
+ *   - reported draft share of your air drag: 0.49 up to ~3.5 m behind the bike ahead (centre to centre), then
+ *     fading: 4–4.5 m 0.47, 5–5.5 m 0.41, 6–7 m 0.33, 8–9 m 0.25, 10–12 m 0.19;
+ *   - penalty (power + reported draft − what the speed needs): ~22–31 W up to 3.5 m, 17 W at 3.5–4 m, 10 W at
+ *     4.5–5 m, ~0 from 5.5 m, at the calibration speed (~37 km/h). It grows about in proportion to speed: as a
+ *     share of drag (v0.33.0) the Dinos' holding-place Holding fell 14 -> −21 W from < 35 to 50+ km/h, flat in
+ *     watts it rose 7 -> 24 W, scaled by v it reads 10–16 W at every speed. Stored at REF_KMH, scaled by v/REF;
+ *     v0.68.4 (DS 0.41.0): by (v/REF)² (PENALTY_EXP). Measured directly at speed (research/2026-10-24/descent-gap.mjs,
+ *     2 races + 6 group rides, flat and descents): the penalty at 0–3 m grows ~v^1.6 flat, ~v^1.8–1.9 down; scaled by v
+ *     the curve put the best spot at 0–1 m above ~50 km/h, where it is the worst place (best 4–6 m on descents);
+ *   - boxed in (a rider < 1 m behind you): +2–4 W at < 1 m, mixed beyond; kept as its own row so it can learn.
+ * So the best spot is ~4–5.5 m back, but only a few watts better than sitting on the wheel (more at slower
+ * speeds, less when fast). Zwift Insider's minimum-power TTT tests (PD 4.1.1: 24/32/39% of total power for
+ * 1/2/3 riders ahead) are a tight line of identical bots holding the least power that keeps formation, which
+ * probably puts them at that edge. The 4–6 m part rests on little data (protocol I can't hold a gap in a free-ride
+ * bunch: the wheel changed 20–60 times per step on 2026-10-05).
+ *
+ * Position's zero is this curve's best spot again (EM v0.67.0 / DS v0.31.0, the user: the absolute number; from
+ * v0.50 to then it was what the best-placed rider in your group saved, groupShare, which read 0 whenever you were
+ * that rider). groupShare still gives your own smoothed share. "Really save" = reported draft − pack cost
+ * (pack-cost.mjs), the same price Holding and the Pack cost meter put on a spot.
  */
 
 import {TeleportGuard} from './teleport.mjs';
 import {leads} from './wheels.mjs';
 import {packSituation, packCostW, DEFAULT_RIDER} from './pack-cost.mjs';
 import {boxShare, BOX_FLOOR, BOX_WHEEL_TOP} from './pack-box.mjs';
+import {RHO, G, ROAD_CRR, BIKE_KG} from './model/constants.mjs';
+import {GAP_EDGES, PRIOR_SHARE, PRIOR_PENALTY, PRIOR_PENALTY_BOXED, REF_KMH, PENALTY_EXP, PLACE_SHARE_X, placeOf, DRAFT_MAX}
+    from './model/draft.mjs';
+
+// the draft's tables are the model's (model/draft.mjs, docs/PLAN.md §35); this file learns from the riders around you
+export {GAP_EDGES, PRIOR_SHARE, PRIOR_PENALTY, PRIOR_PENALTY_BOXED, REF_KMH, PENALTY_EXP, PLACE_SHARE_X, placeOf};
 /* v0.74.0 (DS v0.68.0): the share of air the draft really saves at a reported share x, in share b of the box: the box
    applies only BOX_FLOOR of air (pack-box.mjs); out of it the reported draft is what you get (no discount). */
 const appliedShare = (x, b = 0) => x - b * Math.max(0, Math.min(x, BOX_WHEEL_TOP) - BOX_FLOOR);   // v0.76.0: one wheel's draft only
@@ -24,15 +46,6 @@ const appliedShare = (x, b = 0) => x - b * Math.max(0, Math.min(x, BOX_WHEEL_TOP
 // v0.74.0 / DS v0.68.0 (docs/FINDINGS.md 2026-11-16): the "too close" penalty is Zwift's box as a draft cut (pack-box.mjs) for a typical
 // rider holding the wheel's speed: full 1.0–2.25 m center to center, fading to nothing by 5.25 m, ~8% of air applied. The
 // PENALTY rows below are no longer used for the saving (kept for the stored curve's format).
-// By place in the group (v0.73.0 / DS v0.67.0, docs/PLAN.md §26 step 5; research/2026-11-12/pack-depth.mjs: the draft grows
-// with riders ahead up to about the 4th wheel). The in-line draft by gap bin from the November place maps
-// (pack-maps-v2.mjs: all places, 1–2 riders ahead, 3+), scaled so the all-places peak is the prior's level (its 0.494,
-// the cap), as a factor on the prior (the Data Tap's learned share keeps working); past 12 m the last factor; never
-// above the cap (F_MAX). The prior alone said 0.49 down to overlapping wheels; the maps: 0.35 at 0–0.5 m, peak 2–3 m.
-export const PLACE_SHARE_X = {all: [0.88, 0.94, 0.97, 0.99, 1, 1, 0.98, 0.95, 0.93, 0.92, 0.92, 0.9, 0.94, 0.94, 0.94, 0.92, 0.73, 0.73, 0.73],
-                              wheel23: [0.56, 0.69, 0.79, 0.88, 0.9, 0.91, 0.87, 0.82, 0.81, 0.79, 0.8, 0.79, 0.85, 0.86, 0.85, 0.85, 0.76, 0.76, 0.76],
-                              deep: [0.94, 1.01, 1.03, 1.06, 1.08, 1.08, 1.07, 1.05, 1.04, 1.05, 1.04, 1.02, 1.05, 1.05, 1.07, 1.07, 0.94, 0.94, 0.94]};
-export const placeOf = ahead => (ahead >= 3 ? 'deep' : ahead >= 1 ? 'wheel23' : 'all');
 const BOX_SAMPLES = 10;
 /* The box's mean share over a gap bin, for a typical rider in line (straight behind, holding the wheel's speed). */
 const binBox = i => {
@@ -41,32 +54,25 @@ const binBox = i => {
     return t / BOX_SAMPLES;
 };
 
-export const GAP_EDGES = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 7, 8, 9, 10, 12, 15, 20];
-// [up to this gap (m), value]: steps over the bins [GAP_EDGES[i], GAP_EDGES[i + 1]); nothing at >= 20 m
-const SHARE_STEPS = [[3.5, 0.49], [5, 0.45], [6, 0.39], [8, 0.30], [10, 0.22], [15, 0.17], [20, 0.08]];
-const PENALTY_STEPS = [[3.5, 25], [5, 12], [20, -3]];            // W at REF_KMH
-const PENALTY_BOXED_STEPS = [[3.5, 25], [5, 15], [6, 3], [20, -3]];
-const steps = list => GAP_EDGES.slice(0, -1).map(e => list.find(([hi]) => e < hi)[1]);
-export const PRIOR_SHARE = steps(SHARE_STEPS);
-export const PRIOR_PENALTY = steps(PENALTY_STEPS);
-export const PRIOR_PENALTY_BOXED = steps(PENALTY_BOXED_STEPS);
-export const REF_KMH = 37.4;         // the penalty steps are watts at this speed
+export const PRIOR_WEIGHT = 60;      // the prior counts as this many measured windows per bin
 export const BEST_MAX_GAP = 12;      // advice never sends you further back than this
 export const BEST_TOLERANCE_W = 1.5; // bins within this many watts of the best count as the best range
 export const BOXED_M = 1;            // a rider this close behind you boxes you in
+export const MATCH_KMH = 0.5;        // "matching the group's speed"
 export const GROUP_SPLIT_S = 1.0;
 // DS v0.60.1: and never under this many m (center to center): at 16 km/h 1 s is 4.4 m, so a wheel 4.7 m ahead on a climb
 // made you "alone" every few seconds (2026-11-07 43:07); the draft still counts at 8 m. From ~29 km/h up 1 s is longer.
 export const GROUP_SPLIT_MIN_M = 8;
-export const SHARE_TAU_S = 10;       // smoothing of each rider's real saving share (Position's 10 s)
-export const SHARE_PCT = 1;          // Position's zero: the best-placed rider in your group
+export const SHARE_TAU_S = 10;       // smoothing of each rider's real saving share (Position's 10 s; 30 s until v0.50.0)
+// Position's zero: what the best-placed rider in your group saves (was 0.75, the better-placed quarter: the user
+// read 0 nearly all race at the back of the pack, 2026-10-07; 0 should mean you are AT the best spot).
+export const SHARE_PCT = 1;
+const MAX_PER_BIN = 300;
 const CAP_SAMPLES_MIN = 60;
-const RHO = 1.225, CRR = 0.0042, BIKE_KG = 5, F_MAX = 0.496;
+const CRR = ROAD_CRR, F_MAX = DRAFT_MAX;
 const guard = new TeleportGuard();   // other riders hop groups too (teleport.mjs)
 
-// the penalty grows as (v/REF)² (DS 0.41.0, research/2026-10-24/descent-gap.mjs: ~v^1.6 flat, ~v^1.8–1.9 on descents;
-// by v the best range at 45 km/h started at 0 m, so "back off" never came on a fast descent); clamped as before
-export const PENALTY_EXP = 2;
+// clamped to what 18.7–74.8 km/h gives (as before: 0.5–2 × REF)
 const speedScale = v => Math.min(2 ** PENALTY_EXP, Math.max(0.5 ** PENALTY_EXP, (v * 3.6 / REF_KMH) ** PENALTY_EXP));
 const center = i => (GAP_EDGES[i] + GAP_EDGES[i + 1]) / 2;
 const median = a => {
@@ -114,9 +120,14 @@ export function groupLayout(entries) {
 }
 
 export class GapCurve {
-    constructor() {
-        this.curve = {share: PRIOR_SHARE, open: PRIOR_PENALTY, boxed: PRIOR_PENALTY_BOXED};
-        this.riders = new Map();   // athleteId -> {rr, w, seen, share, L}
+    /* learn: false = the model's curve only (the Director Sportif, docs/PLAN.md §35 step 3); true = it also learns from the
+       riders around you (the Data Tap, stored between rides). */
+    constructor({priorWeight = PRIOR_WEIGHT, learn = true} = {}) {
+        this.k = priorWeight;
+        this.learn = learn;
+        this.prior = {share: PRIOR_SHARE, open: PRIOR_PENALTY, boxed: PRIOR_PENALTY_BOXED};
+        this.bins = {share: PRIOR_SHARE.map(() => []), open: PRIOR_SHARE.map(() => []), boxed: PRIOR_SHARE.map(() => [])};
+        this.riders = new Map();   // athleteId -> {hist, rr, w, seen}
     }
 
     static binOf(gap) {
@@ -125,7 +136,8 @@ export class GapCurve {
     }
 
     estimate(kind, i) {
-        return this.curve[kind][i];
+        const b = this.bins[kind][i], p = this.prior[kind][i];
+        return b.length ? (p * this.k + median(b) * b.length) / (this.k + b.length) : p;
     }
 
     /* A bin's estimate, the share scaled to a place (PLACE_SHARE_X; null = all places). */
@@ -161,8 +173,8 @@ export class GapCurve {
     }
 
     /*
-     * The best spot at your air drag (with room behind): {savingW, gap, lo, hi}, chosen on a 3-bin running mean
-     * and its mean saving reported.
+     * The best spot at your air drag (with room behind): {savingW, gap, lo, hi}. Half-meter bins are noisy, so
+     * the range is chosen on a 3-bin running mean and its mean saving reported.
      */
     best(aeroW, v = REF_KMH / 3.6, place = null) {
         const raw = PRIOR_SHARE.map((_, i) => appliedShare(this.est('share', i, place), binBox(i)) * aeroW);
@@ -182,9 +194,18 @@ export class GapCurve {
                 lo: GAP_EDGES[lo], hi: GAP_EDGES[hi + 1]};
     }
 
+    add(kind, gap, value) {
+        const i = GapCurve.binOf(gap);
+        if (i < 0 || !Number.isFinite(value)) return;
+        const b = this.bins[kind][i];
+        b.push(kind === 'share' ? Math.max(0, Math.min(1, value)) : Math.max(-150, Math.min(150, value)));
+        if (b.length > MAX_PER_BIN) b.shift();
+    }
+
     /*
-     * Feed one nearby snapshot (fresh entries): each rider's draft cap (their CdA) and their real saving share, for
-     * Position's group zero.
+     * Feed one nearby snapshot (fresh entries). Each rider's last 5 samples form an energy-balance window;
+     * it counts when they stayed on flat road (|grade| <= 2%), no power-up, in a group of 3+, not at its
+     * front, matching the group's speed. Their CdA comes from their own draft cap (P90 of draft/½ρv³ ÷ 0.496).
      */
     ingest(entries, layout = groupLayout(entries)) {
         const now = Date.now();
@@ -193,10 +214,10 @@ export class GapCurve {
             const s = o.state;
             if (!s || !Number.isFinite(s.worldTime)) continue;
             let r = this.riders.get(o.athleteId);
-            if (!r) this.riders.set(o.athleteId, r = {rr: [], w: o.athlete?.weight});
+            if (!r) this.riders.set(o.athleteId, r = {hist: [], rr: [], w: o.athlete?.weight});
             r.seen = now;
-            if (r.wt != null && s.worldTime <= r.wt) continue;
-            r.wt = s.worldTime;
+            const last = r.hist.at(-1);
+            if (last && s.worldTime <= last.wt) continue;
             const v = (s.speed || 0) / 3.6;
             const L = layout.get(o.athleteId);
             if (v > 8.3 && s.draft > 5 && !s.activePowerUp) {
@@ -204,15 +225,49 @@ export class GapCurve {
                 if (r.rr.length > 600) r.rr.shift();
             }
             const settling = guard.settling(o.athleteId, {wt: s.worldTime, x: s.x, y: s.y, v});
+            r.hist.push({wt: s.worldTime, v, p: s.power || 0, d: s.draft || 0, alt: s.altitude, grade: s.grade || 0,
+                         pu: !!s.activePowerUp || settling, L: L ? {...L} : null});
             r.L = L || null;
             const cda = L && L.size >= 3 ? this.cdaOf(o.athleteId) : null;
             const packW = cda ? packCostW(packSituation(entries, o, lead), L, v,
                                           {massKg: (r.w || 75) + BIKE_KG, cda, crr: CRR}, s.draft || 0) : 0;
             this.trackShare(r, o.athleteId, s, v, L, settling, packW);
+            if (r.hist.length > 5) r.hist.shift();
+            if (this.learn && r.hist.length === 5 && r.rr.length >= CAP_SAMPLES_MIN) {
+                this.window(r);
+            }
         }
         for (const [id, r] of this.riders) {
             if (now - r.seen > 60000) this.riders.delete(id);
         }
+    }
+
+    window(r) {
+        const h = r.hist;
+        const T = (h[4].wt - h[0].wt) / 1000;
+        if (!(T > 3 && T < 12)) return;
+        const mid = h[2];
+        if (h.some(x => x.pu || Math.abs(x.grade) > 0.02 || x.v < 8.3 || !x.L || x.L.size < 3 || x.L.ahead === 0)) return;
+        if (Math.abs(mid.v - mid.L.vGroup) * 3.6 > MATCH_KMH || mid.L.gapAhead == null) return;
+        const s = [...r.rr].sort((a, b) => a - b);
+        const cda = s[Math.floor(s.length * 0.9)] / F_MAX;
+        const m = (r.w || 75) + BIKE_KG;
+        let need = 0, push = 0, aero = 0, draft = 0;
+        for (let k = 1; k < 5; k++) {
+            const a = h[k - 1], b = h[k], dt = (b.wt - a.wt) / 1000;
+            if (!(dt > 0) || dt > 2.6) return;
+            const ae = cda * 0.5 * RHO * (a.v ** 3 + b.v ** 3) / 2;
+            aero += ae * dt;
+            need += (ae + CRR * m * G * (a.v + b.v) / 2) * dt;
+            push += (a.p + b.p) / 2 * dt;
+            draft += (a.d + b.d) / 2 * dt;
+        }
+        need += 0.5 * m * (h[4].v ** 2 - h[0].v ** 2) + m * G * (h[4].alt - h[0].alt);
+        if (aero <= 0) return;
+        const gap = mid.L.gapAhead;
+        const boxed = mid.L.gapBehind != null && mid.L.gapBehind < BOXED_M;
+        this.add('share', gap, draft / aero);
+        this.add(boxed ? 'boxed' : 'open', gap, (push + draft - need) / T / speedScale(mid.v));
     }
 
     /*
@@ -241,7 +296,9 @@ export class GapCurve {
     /*
      * The group-relative zero for Position: what the best-placed rider in your group really saves right now
      * (SHARE_PCT of the smoothed shares of riders in your group, its front rider left out), and your own share.
-     * Null until 2+ of them have a share.
+     * Null until 2+ of them have a share. The prior curve's best spot is a ceiling nobody holds in a moving bunch:
+     * on the 2026-10-03/10-05 rides every rider averaged ~16 W against it; against this, sitting at the back
+     * as well as you can reads < 3 W most of the time (research/2026-10-05/position-group.mjs).
      */
     groupShare(athleteId, L) {
         const me = this.riders.get(athleteId);
@@ -261,5 +318,20 @@ export class GapCurve {
         if (!r || r.rr.length < CAP_SAMPLES_MIN) return null;
         const s = [...r.rr].sort((a, b) => a - b);
         return s[Math.floor(s.length * 0.9)] / F_MAX;
+    }
+
+    toJSON() {
+        const pack = a => a.map(b => b.slice(-150).map(x => Math.round(x * 1000) / 1000));
+        return {v: 3, share: pack(this.bins.share), open: pack(this.bins.open), boxed: pack(this.bins.boxed)};
+    }
+
+    /* Older formats (v1 shares of drag, v2 unscaled watts) meant something else: dropped, start from the prior. */
+    load(json) {
+        if (!json || json.v !== 3) return;
+        for (const kind of ['share', 'open', 'boxed']) {
+            if (Array.isArray(json[kind]) && json[kind].length === PRIOR_SHARE.length) {
+                this.bins[kind] = json[kind].map(b => (Array.isArray(b) ? b.filter(Number.isFinite) : []));
+            }
+        }
     }
 }

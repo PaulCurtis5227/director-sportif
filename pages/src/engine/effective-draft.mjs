@@ -26,6 +26,7 @@
  */
 
 import {leads} from './wheels.mjs';
+import {RHO} from './model/constants.mjs';
 
 export const REF_KMH = 38;
 export const SPEED_EXP = 1.5;
@@ -76,7 +77,7 @@ export function effectiveDraft({draftW, q, groupSize, v}) {
  * The best effective draft this group offers you (W), as a share q of your max draft: max over q of
  * q·(1 − excess share). Position cost = this minus what you get now.
  */
-export function bestEffectiveDraft({cap, v, groupSize, rho = 1.225}) {
+export function bestEffectiveDraft({cap, v, groupSize, rho = RHO}) {
     if (!(cap > 0) || !(v > 0)) {
         return 0;
     }

@@ -16,6 +16,8 @@
 
 import {leads} from './wheels.mjs';
 import {boxOf, boxW, UNIT_PER_M, BIKE_LENGTH_M} from './pack-box.mjs';
+import {RHO, ROAD_CRR, BIKE_KG, FALLBACK_WEIGHT_KG} from './model/constants.mjs';
+import {sizeCda} from './model/rider.mjs';
 
 export {UNIT_PER_M};
 export const IN_LINE_M = 0.5;       // "the wheel in line": within this sideways
@@ -27,8 +29,9 @@ export const NEAR_LAT_M = 1.5;      // riders that count as around you
 export const MOVE_UP_CREDIT_W = 11;   // W per m/s faster than your group
 // v0.74.0: the box fades (BOX_ALONG), so "in it" and "its edge" are shares: 0.9+ = in the box, 0.15+ = its edge
 export const BOX_STATE_FULL = 0.9, BOX_STATE_EDGE = 0.15;
-export const DEFAULT_RIDER = {massKg: 80, cda: 0.28, crr: 0.0042};   // other riders: weight + 5 kg, own CdA, road Crr
-const RHO = 1.225;
+// other riders: weight + the bike, own CdA, road Crr; the model's (model 1.0.0: the size CdA at the fallback 178 cm / 75 kg,
+// 0.306, was a fixed 0.28)
+export const DEFAULT_RIDER = {massKg: FALLBACK_WEIGHT_KG + BIKE_KG, cda: sizeCda({}), crr: ROAD_CRR};
 
 /*
  * Your situation from the riders around you (same road and direction): wheelGap (m center to center, the nearest rider

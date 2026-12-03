@@ -47,6 +47,8 @@
 import {leads} from './wheels.mjs';
 import {UNIT_PER_M} from './pack-cost.mjs';
 import {boxW, THROUGH_KMH} from './pack-box.mjs';
+import {RHO, G, ROAD_CRR, BIKE_KG} from './model/constants.mjs';
+import {POWER_UPS, anvilKg} from './model/powerups.mjs';
 
 // v0.73.0: no spikes any more (BlockWatch reads the box); kept for research scripts that import them
 export const SPIKE_W = 80;          // a tick whose balance exceeds this lost power to blocking
@@ -59,34 +61,10 @@ export const BESIDE_ALONG_M = 1;    // a rider overlapping you along the road (w
 export const BESIDE_LAT_M = [0.4, 1.5];   // ...and this far to the side: beside you, not in your line...
 export const PASS_KMH = 0.5;        // ...while you are this much faster than them...
 export const PASS_POWER = 1.1;      // ...or pushing this many times their power: you are trying to get past
-const RHO = 1.225, G = 9.80665;
 
-/*
- * What each Zwift power-up does to YOUR physics (zwiftinsider.com/powerups/, /updated-feather-burrito/,
- * /update-1-39-0-110983/): AERO cuts CdA 25%; LIGHTNESS (feather) cuts body weight 10%; STEAMROLLER rolls like a road
- * tire on pavement whatever the tires and surface; ANVIL (a push: weight in gravity and rolling only, not mass to speed up,
- * measured 2026-11-22) adds weight only on a descent of 1.5% or more, a share of your
- * body weight that is bigger for lighter riders (since May 2023, zwiftinsider.com/rebalanced-powerups/: 50 kg rider
- * +40 kg, 100 kg rider +22.6 kg; Zwift publishes no formula, so anvilKg runs a line through those two). DRAFTBOOST is in Zwift's reported draft already; the
- * burrito (UNDRAFTABLE), ghost (NINJA) and XP act on others or on nothing. Not listed (coffee stop, a teleport, a new
- * power-up) = unknown: the watch restarts, as before.
- */
-export const POWER_UPS = {
-    AERO: {cdaX: 0.75},
-    LIGHTNESS: {bodyX: 0.9},
-    STEAMROLLER: {roadCrr: true},
-    ANVIL: {anvil: true, minDescent: 0.015},
-    DRAFTBOOST: {}, UNDRAFTABLE: {}, NINJA: {}, BONUS_XP: {}, BONUS_XP_LIGHT: {},
-};
-export const ROAD_CRR = 0.0042;     // a road tire on pavement (the road Crr used for other riders, pack-cost.mjs)
-const BIKE_KG = 8;                  // body weight = massKg - this when the caller gives no bodyKg
-const ANVIL_POINTS = [[50, 40], [100, 22.6]];   // body kg -> anvil kg (ZI's tests)
-
-/* The anvil's added weight for a rider of bodyKg: the line through ANVIL_POINTS, never below 0. */
-export function anvilKg(bodyKg) {
-    const [[w0, a0], [w1, a1]] = ANVIL_POINTS;
-    return Math.max(0, a0 + (a1 - a0) * (bodyKg - w0) / (w1 - w0));
-}
+// power-ups, the anvil's kilos, the road Crr and the bike's mass are the model's (model/, docs/PLAN.md §35); model 1.0.0:
+// the bike 5 kg (the group-ride fit), was 8 here
+export {POWER_UPS, anvilKg, ROAD_CRR};
 
 /*
  * This tick's CdA, Crr and mass with its power-up on; grade = the road over the tick (for the anvil). Null: unknown.
