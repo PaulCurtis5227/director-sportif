@@ -85,7 +85,7 @@ export const VOCAB = {
         good: {word: 'stay', help: 'Good spot: within a few watts of the best spot at your speed.'},
         'sit-in': {word: 'sit in', help: 'You are on the front: sitting in behind a wheel saves this much.'},
         // v0.75.0 (PLAN §34): two meanings, two words: "split" the bunch leaving you, "gap" you and your wheel
-        split: {word: 'split', help: 'The bunch is leaving you: drawing away over the last 30 s while you ride under them, a hole opening in a surge with the riders beyond it going faster, or the group you rode with getting away. Go with them now, or you are dropped. No "back off" or "coast" meanwhile.'},
+        split: {word: 'split', help: 'In races: the bunch is leaving you: drawing away over the last 30 s while you ride under them, a hole opening in a surge with the riders beyond it going faster, or the group you rode with getting away. Go with them now, or you are dropped. No "back off" or "coast" meanwhile.'},
         shatter: {word: '', help: 'The riders ahead are splitting up. Shown, not said since v0.75.0: "split" says it when the bunch leaves you.'},
         leaving: {word: '', help: 'The riders ahead ride away from you. Shown, not said since v0.75.0: "split" says it when the bunch leaves you.'},
         bridging: {word: '', help: 'Bridging to the riders up the road: no advice about your gap to the wheel you caught meanwhile.'},
@@ -517,8 +517,10 @@ export function buildData({me, ds}, {now = Date.now()} = {}) {
                                level: ds.level.boxed ? 'alarm' : ds.level.ring === 'inner' ? 'good' : null,
                                sideM: ds.level.sideM, alongM: ds.level.alongM, ring: ds.level.ring, boxed: ds.level.boxed,
                                free: !!ds.level.free, ...(ds.level.split ? {split: ds.level.split} : {}),
-                               // the dot's color: what to do with power (PLAN §34), from the Power level
-                               tone: toneOf(ds.powerLevel)} :
+                               // the dot's color: what to do with power (PLAN §34), from the Power level; and its number
+                               // under the dot (v0.78.0: one tile, where to go and how hard to pedal)
+                               tone: toneOf(ds.powerLevel),
+                               ...(ds.powerLevel ? {diffW: ds.powerLevel.diffW, ...(ds.powerLevel.word ? {word: ds.powerLevel.word} : {})} : {})} :
                 {value: null, state: common || 'no-wheel', level: null},
             powerLevel: ds.powerLevel && (!common || (ds.split && common === 'alone')) ? {value: ds.powerLevel.diffW, state: ds.powerLevel.word || 'ok', level: null,
                                                     diffW: ds.powerLevel.diffW, targetW: ds.powerLevel.targetW,

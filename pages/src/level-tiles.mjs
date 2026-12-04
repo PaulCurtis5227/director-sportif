@@ -27,6 +27,11 @@
  * an arrow on that edge pointing out, the way to steer (an arrow never points away from the dot). A split's tail trails
  * below the dot, the bunch pulling it away up the road. Each update slides in over LEVEL_TAU_S (0.8 s; it bounced with
  * 0.25 s: "like a pinball machine").
+ * v0.78.0, one tile: where to go and how hard to pedal (the user, 2026-12-03, after the 12-03 ride: "I had no idea what it
+ * wanted me to do", "Seems like a lot to convey go in this direction, pedal this hard"): the dot (steer to it), its color
+ * (the power: white hold, orange more, brighter orange jump, blue ease), one ring lit when you're there, and the Power
+ * level's number under it (+30 / −40, "jump" / "coast", nothing under the noise). Gone: the outer ring, the danger line,
+ * the box square, the split tail, the edge arrows (the dot stays pinned at the edge instead).
  * levelView / powerView are pure (tested headless); LevelDrawing / PowerDrawing are the DOM.
  */
 
@@ -34,26 +39,28 @@ export const LEVEL_SIDE_X = 2.5;    // sideways drawn this much bigger than alon
 export const POWER_FULL_W = 200;    // the tube's ends
 export const SLIDE_TAU_S = 0.25;
 export const LEVEL_TAU_S = 0.8;
-export const TAIL_FULL_MPS = 1.5;   // the tail's full length (the bunch leaving at this, m/s)
-export const TAIL_TAU_S = 1.5;
-const TAIL_MAX = 3.2;               // its full length, in the level's units
 const TONES = ['hold', 'more', 'jump', 'ease'];
 const BOX = {left: -5, top: -6, right: 5, bottom: 4};   // the level's viewBox (m along, m × LEVEL_SIDE_X aside)
-const PIN = {x: 4.4, top: -5.35, bottom: 3.4};          // the dot's center stays inside these; past them, an arrow
+const PIN = {x: 4.4, top: -5.35, bottom: 3.4};          // the dot's center stays inside these: pinned at the edge past them
 
 /*
- * the position level as drawn, from the data object's `level` meter: {gray, x, y, arrow, boxed, inner, tone, split, tail}.
- * x, y: the seat from you (you at 0, 0; up = ahead). sideM is you right of the seat, so the seat is left of you; alongM + = you
- * closer than the seat, so the seat is behind you (down).
+ * the position level as drawn, from the data object's `level` meter: {gray, x, y, inner, tone, split, text, kind}.
+ * x, y: the seat from you (you at 0, 0; up = ahead), pinned at the edges. sideM is you right of the seat, so the seat is
+ * left of you; alongM + = you closer than the seat, so the seat is behind you (down). text / kind: the Power level's
+ * number under it (powerText), from the meter's diffW / word.
  */
 export function levelView(m) {
-    if (!m || !m.ring || !Number.isFinite(m.alongM)) return {gray: true};
+    if (!m || !m.ring || !Number.isFinite(m.alongM)) return {gray: true, text: '', kind: ''};
     const x = 0 - (Number.isFinite(m.sideM) ? m.sideM : 0) * LEVEL_SIDE_X + 0, y = m.alongM + 0;
-    const arrow = y > PIN.bottom ? 'down' : y < PIN.top ? 'up' : Math.abs(x) > PIN.x ? (x > 0 ? 'right' : 'left') : null;
-    const split = !!m.split;
-    const rate = split && Number.isFinite(m.split.rateMps) ? m.split.rateMps : 0;
-    return {gray: false, x: clamp(x, -PIN.x, PIN.x), y: clamp(y, PIN.top, PIN.bottom), arrow, boxed: !!m.boxed, inner: m.ring === 'inner',
-            tone: TONES.includes(m.tone) ? m.tone : 'hold', split, tail: split ? Math.min(1, Math.max(0, rate) / TAIL_FULL_MPS) * TAIL_MAX : 0};
+    return {gray: false, x: clamp(x, -PIN.x, PIN.x), y: clamp(y, PIN.top, PIN.bottom), inner: m.ring === 'inner',
+            tone: TONES.includes(m.tone) ? m.tone : 'hold', split: !!m.split, ...powerText(m.diffW, m.word)};
+}
+
+/* the power to add or take off as words: {text: '+30' | '−40' | 'jump' | 'coast' | '', kind: 'jump' | 'coast' | ''} */
+export function powerText(diffW, word = null) {
+    if (word === 'jump' || word === 'coast') return {text: word, kind: word};
+    const d = Number.isFinite(diffW) ? diffW : 0;
+    return {text: d === 0 ? '' : `${d > 0 ? '+' : '−'}${Math.abs(d)}`, kind: ''};
 }
 
 /* the power level as drawn, from the `powerLevel` meter: {gray, y (−4 top .. 4 bottom), text, kind} */
@@ -64,7 +71,7 @@ export function powerView(m) {
     const d = Number.isFinite(m.diffW) ? m.diffW : 0;
     // short of the target (d > 0): the dot rises, asking for more; over it: it sinks
     const y = d === 0 ? 0 : -Math.sign(d) * Math.min(1, Math.sqrt(Math.abs(d) / POWER_FULL_W)) * 4;
-    return {gray: false, y, text: d === 0 ? '' : `${d > 0 ? '+' : '−'}${Math.abs(d)}`, kind: ''};
+    return {gray: false, y, text: powerText(d).text, kind: ''};
 }
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -118,49 +125,25 @@ class Slider {
 export class LevelDrawing {
     constructor(host) {
         const svg = svgEl('svg', {class: 'level-pos', viewBox: `${BOX.left} ${BOX.top} ${BOX.right - BOX.left} ${BOX.bottom - BOX.top}`,
-                                  role: 'img', 'aria-label': 'Position level: you are the center mark, the dot is the seat; steer to the dot, forward is up'});
+                                  role: 'img', 'aria-label': 'Position level: you are the center mark, the dot is where to go; steer to the dot, forward is up; its color and the number under it: how hard to pedal'});
         svgEl('rect', {class: 'lv-frame', x: BOX.left, y: BOX.top, width: BOX.right - BOX.left, height: BOX.bottom - BOX.top, rx: 0.6}, svg);
-        // the rings around you: the seat (dot) inside the outer one still drafts; far ahead of you, the danger line
-        svgEl('path', {class: 'lv-outer', d: 'M -2 2.6 H 2 V 1.6 C 2 1.2 4 1.4 4 0.8 V -0.8 C 4 -1.4 2 -1.2 2 -1.6 V -5.5 H -2 V -1.6 ' +
-                       'C -2 -1.2 -4 -1.4 -4 -0.8 V 0.8 C -4 1.4 -2 1.2 -2 1.6 Z'}, svg);
-        svgEl('line', {class: 'lv-danger', x1: -2, y1: -5.5, x2: 2, y2: -5.5}, svg);
+        // the one ring: lit while you're on the seat (wheel gap 2–4 m, in its line)
         this.inner = svgEl('rect', {class: 'lv-inner', x: -1.5, y: -1, width: 3, height: 2, rx: 0.7}, svg);
         // you: a chevron riding up, fixed
         svgEl('path', {class: 'lv-you', d: 'M -0.5 0.35 L 0 -0.4 L 0.5 0.35'}, svg);
-        this.tail = svgEl('path', {class: 'lv-tail hidden', d: 'M 0 0'}, svg);
-        // a rect so the box can square it (rx): round = you, square = in the wheel's box
-        this.bubble = svgEl('rect', {class: 'lv-bubble', x: -0.55, y: -0.55, width: 1.1, height: 1.1, rx: 0.55}, svg);
-        this.arrow = svgEl('polygon', {class: 'lv-arrow', points: '0,0'}, svg);
+        this.bubble = svgEl('circle', {class: 'lv-bubble', cx: 0, cy: 0, r: 0.55}, svg);
         this.svg = svg;
+        this.text = document.createElement('div');
+        this.text.className = 'level-diff';
+        host.append(svg, this.text);
         this.view = {gray: true};
-        this.at = {x: 0, y: 0};
-        this.tailLen = 0;
         this.slider = new Slider(p => this.place(p), LEVEL_TAU_S);
-        this.tailSlider = new Slider(({len}) => { this.tailLen = len; this.drawTail(); }, TAIL_TAU_S);
-        host.append(svg);
         this.set(null);
     }
 
     place({x, y}) {
-        const v = this.view;
-        this.at = {x, y};
-        this.bubble.setAttribute('x', (x - 0.55).toFixed(3));
-        this.bubble.setAttribute('y', (y - 0.55).toFixed(3));
-        this.drawTail();
-        if (v.arrow) {
-            const pts = {down: [[x - 0.6, 3.1], [x + 0.6, 3.1], [x, 3.8]], up: [[x - 0.6, -5.1], [x + 0.6, -5.1], [x, -5.8]],
-                         right: [[4.1, y - 0.6], [4.1, y + 0.6], [4.8, y]], left: [[-4.1, y - 0.6], [-4.1, y + 0.6], [-4.8, y]]}[v.arrow];
-            this.arrow.setAttribute('points', pts.map(p => p.map(n => n.toFixed(3)).join(',')).join(' '));
-        }
-    }
-
-    /* the tail: trailing below the dot (or the arrow), the bunch pulling the seat away up the road; a tapering wedge */
-    drawTail() {
-        const len = this.tailLen, {x, y} = this.at;
-        if (!(len > 0.05) || this.view.gray) { this.tail.classList.add('hidden'); return; }
-        this.tail.classList.remove('hidden');
-        const y0 = y + 0.45, y1 = y0 + len, w = 0.32;
-        this.tail.setAttribute('d', `M ${(x - w).toFixed(3)} ${y0.toFixed(3)} L ${x.toFixed(3)} ${y1.toFixed(3)} L ${(x + w).toFixed(3)} ${y0.toFixed(3)} Z`);
+        this.bubble.setAttribute('cx', x.toFixed(3));
+        this.bubble.setAttribute('cy', y.toFixed(3));
     }
 
     /* m: the data object's `level` meter, or null (no data) */
@@ -169,18 +152,15 @@ export class LevelDrawing {
         const was = this.view;
         this.view = v;
         this.svg.classList.toggle('gray', v.gray);
-        this.svg.classList.toggle('split', !v.gray && v.split);
         this.inner.classList.toggle('on', !v.gray && v.inner);
-        this.bubble.classList.toggle('hidden', v.gray || !!v.arrow);
-        this.bubble.setAttribute('rx', v.boxed ? '0.12' : '0.55');
-        for (const el of [this.bubble, this.arrow, this.tail]) {
-            el.classList.toggle('boxed', !!v.boxed);
-            for (const t of TONES) el.classList.toggle(`tone-${t}`, !v.gray && v.tone === t);
-        }
-        this.arrow.classList.toggle('hidden', v.gray || !v.arrow);
+        this.bubble.classList.toggle('hidden', v.gray);
+        for (const t of TONES) this.bubble.classList.toggle(`tone-${t}`, !v.gray && v.tone === t);
+        // the number in the dot's color: orange add, blue take off (jump / coast keep the Power level's)
+        const cls = `level-diff${v.kind ? ` ${v.kind}` : !v.gray && v.text ? ` tone-${v.tone}` : ''}`;
+        if (this.text.className !== cls) this.text.className = cls;
+        if (this.text.textContent !== v.text) this.text.textContent = v.text;
         // back from gray, or a split just on (the seat jumps to the bunch's back): straight there, no slide
         if (!v.gray) this.slider.set({x: v.x, y: v.y}, {jump: was.gray || (v.split && !was.split)});
-        this.tailSlider.set({len: v.gray ? 0 : v.tail || 0}, {jump: was.gray && !v.tail});
     }
 }
 
@@ -218,13 +198,11 @@ export class PowerDrawing {
 export function levelFields() {
     return [
         {id: 'ds-level', shortName: 'Position', longName: 'Position level', meter: 'level', graphic: 'level', format: () => null, suffix: '',
-         tooltip: 'Steer to the dot: you are the mark in the middle, the dot is the best seat: behind your wheel (wheel gap 3–4 m, ' +
-                  'in its line), or toward the inside of a bend ahead when the road saved beats the draft lost (alone it always ' +
-                  'does). Forward is up: dot up, move up; dot left, move left. Past an edge it is an arrow pointing the way. ' +
-                  'Bright ring: on the seat; outer ring: still drafting; the dashed top edge: the danger line (half the draft). ' +
-                  'Square: you are in a wheel\'s box. Split (the bunch leaving you): the dot jumps up to the back of the bunch, a ' +
-                  'tail trailing it, longer the faster they leave. Its color is what to do with power: white hold, orange more ' +
-                  '(brighter: jump), blue ease.'},
+         tooltip: 'Where to go and how hard to pedal. You are the mark in the middle; steer to the dot, the best seat: ' +
+                  'behind your wheel (wheel gap 3–4 m, in its line), or toward the inside of a bend ahead. Forward is up: dot ' +
+                  'up, move up; dot left, move left. The ring lights up when you are there: do nothing. The color of the dot and ' +
+                  'the number under it are the power: white / nothing hold, orange / +30 add 30 W, blue / −40 take off 40 W, ' +
+                  '"jump", "coast".'},
         {id: 'ds-power-level', shortName: 'Power', longName: 'Power level', meter: 'powerLevel', graphic: 'power', format: () => null, suffix: '',
          tooltip: 'The power that gets you to the best seat: the dot shows what to do, up for more power, down for less. The ' +
                   'number is what to add or take off; "jump" when the gap grows past the danger line, "coast" to drift back.'},

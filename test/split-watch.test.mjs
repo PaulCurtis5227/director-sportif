@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import {SplitWatch, WheelGapWatch, bunchAhead, SLOW, SURGE} from '../pages/src/split-watch.mjs';
 import {splitPower} from '../pages/src/levels.mjs';
 import {toneOf} from '../pages/src/ds-data.mjs';
-import {levelView, TAIL_FULL_MPS} from '../pages/src/level-tiles.mjs';
+import {levelView} from '../pages/src/level-tiles.mjs';
 
 const V = 7.5;   // 27 km/h, a climb
 // a bunch of n riders ahead from firstM, gapM apart, each lead + grow(t)
@@ -104,11 +104,9 @@ test('the dot: color from the Power level, the split snaps it up to the back of 
     assert.equal(toneOf({diffW: 400, word: 'jump'}), 'jump');
     assert.equal(toneOf({diffW: -60}), 'ease');
     assert.equal(toneOf({diffW: -250, word: 'coast'}), 'ease');
-    const v = levelView({ring: 'outside', alongM: -20, sideM: 0, split: {rateMps: TAIL_FULL_MPS / 2}, tone: 'more'});
-    assert.equal(v.arrow, 'up', 'the bunch\'s back is far ahead: the dot at the top edge, move up');
+    const v = levelView({ring: 'outside', alongM: -20, sideM: 0, split: {rateMps: 0.75}, tone: 'more', diffW: 60});
+    assert.ok(v.y < -5, 'the back of the bunch is far ahead: the dot pinned at the top edge, move up');
     assert.equal(v.split, true);
     assert.equal(v.tone, 'more');
-    const full = levelView({ring: 'outside', alongM: -20, sideM: 0, split: {rateMps: 5}});
-    assert.ok(v.tail > 0 && Math.abs(v.tail - full.tail / 2) < 1e-9, 'half the rate: half the tail; capped');
-    assert.equal(levelView({ring: 'inner', alongM: 0, sideM: 0}).tail, 0, 'no split: no tail');
+    assert.equal(v.text, '+60', 'the number says how hard (v0.78.0: no tail)');
 });

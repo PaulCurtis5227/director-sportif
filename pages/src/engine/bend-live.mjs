@@ -428,41 +428,65 @@ export function bendsAlong(pts, {minM = 0} = {}) {
  * Where the rails are, spot by spot (v0.73.0; the user, 2026-11-13: "I turned and was up against the rails before the call
  * came"): a road's usable width changes along it (on that ride's road 81 riders stopped at 90.8–90.9 m at one bend, 1.1 m
  * inside the 92.0 m of ROAD_M), so every rider's roadPosition is kept by road, direction and a short stretch of it
- * (RAIL_BIN of road completion), and the edges there are the farthest anyone rode, once RAIL_MIN_N positions are in;
- * never wider than ROAD_M. Pure: fed snapshots.
+ * (RAIL_BIN of road completion), and the edges there are the farthest anyone rode, once RAIL_MIN_N positions are in.
+ * v0.77.1 (2026-12-03, the user: "a step left when already pinned left"): ROAD_M is not every road's range (Watopia 0 in
+ * reverse runs 88.2–92.8 like a forward road, 7 and 9 forward 82.8–88.1 like reverse ones, 81 forward reaches 93.0:
+ * research/2026-12-03/road-edges.mjs; the sign, + = your right forward / left in reverse, holds on all of them:
+ * lane-sign.mjs), and clamping to it turned road 0 reverse's edges inside out. Now: the stretch's edges, else the whole
+ * road's (RAIL_ROAD_MIN_N positions, this direction), else ROAD_M only when you are inside it, else null (unknown).
+ * Pure: fed snapshots.
  */
 export const RAIL_BIN = 1500;      // roadCompletion units (of 1e6 = the whole road) per stretch
 export const RAIL_MIN_N = 30;      // positions in a stretch before its edges are trusted
+export const RAIL_ROAD_MIN_N = 100;   // positions on a road (one direction) before its edges stand in for a stretch's
 
 export class RoadRails {
     constructor() {
         this.bins = new Map();
+        this.roads = new Map();
     }
 
     static key(s) {
         return `${s.roadId}|${s.reverse ? 'r' : 'f'}|${Math.round(s.roadCompletion / RAIL_BIN)}`;
     }
 
+    static roadKey(s) {
+        return `${s.roadId}|${s.reverse ? 'r' : 'f'}`;
+    }
+
     ingest(entries) {
-        for (const o of entries || []) {
-            const s = o && o.state;
-            if (!s || !Number.isFinite(s.roadPosition) || !Number.isFinite(s.roadCompletion)) continue;
-            const k = RoadRails.key(s), p = s.roadPosition / UNIT_PER_M;
-            const b = this.bins.get(k) || this.bins.set(k, {lo: Infinity, hi: -Infinity, n: 0}).get(k);
+        const add = (m, k, p) => {
+            const b = m.get(k) || m.set(k, {lo: Infinity, hi: -Infinity, n: 0}).get(k);
             if (p < b.lo) b.lo = p;
             if (p > b.hi) b.hi = p;
             b.n++;
+        };
+        for (const o of entries || []) {
+            const s = o && o.state;
+            if (!s || !Number.isFinite(s.roadPosition) || !Number.isFinite(s.roadCompletion)) continue;
+            const p = s.roadPosition / UNIT_PER_M;
+            add(this.bins, RoadRails.key(s), p);
+            add(this.roads, RoadRails.roadKey(s), p);
         }
     }
 
-    /* [lo, hi] (m) where you are: the farthest anyone rode here, inside ROAD_M; null until RAIL_MIN_N. */
+    /* [lo, hi] (roadPosition, m) where you are: the farthest anyone rode on this stretch, else on this road, else ROAD_M
+       when you're inside it; null when not known. */
     edgesAt(s) {
         if (!s || !Number.isFinite(s.roadCompletion)) return null;
         const b = this.bins.get(RoadRails.key(s));
-        if (!b || b.n < RAIL_MIN_N) return null;
-        const [lo, hi] = s.reverse ? ROAD_M.reverse : ROAD_M.forward;
-        return [Math.max(lo, b.lo), Math.min(hi, b.hi)];
+        if (b && b.n >= RAIL_MIN_N) return [b.lo, b.hi];
+        const r = this.roads.get(RoadRails.roadKey(s));
+        if (r && r.n >= RAIL_ROAD_MIN_N) return [r.lo, r.hi];
+        const [lo, hi] = s.reverse ? ROAD_M.reverse : ROAD_M.forward, pos = s.roadPosition / UNIT_PER_M;
+        return pos >= lo && pos <= hi ? [lo, hi] : null;
     }
+}
+
+/* The rails as lanes (m, + = your right as you ride, the frame of meter-engine's laneNow): [left, right], or null. */
+export function railLanes(edges, reverse) {
+    if (!edges) return null;
+    return reverse ? [-edges[1], -edges[0]] : [edges[0], edges[1]];
 }
 
 export function lateralSituation(entries, me, dir, sign, kRadPerM = 0, {right = null, edges = null} = {}) {

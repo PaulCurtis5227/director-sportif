@@ -38,18 +38,16 @@ Each shows a number, and a word under it when there's something to do ("back off
 - **Tuck**: the speed still needed for a supertuck; **Tuck drag**: your drag in the tuck against coasting.
 - **Surface**: the watts the road under you costs your tires beyond pavement (wood, dirt, cobbles…).
 - **FRC**: your reserve above FTP, from your power ("low", "empty").
-- **Position level** and **Power level** (new, drawings, never spoken): where to sit and the power that gets you
-  there. Position level: steer to the dot. You are the mark in the middle; the dot is the best seat behind your
-  wheel (wheel gap 3–4 m, in its line), forward is up: dot up, move up; dot left, move left. Past an edge it becomes an
-  arrow on that edge pointing the way. The inner ring lights up when the dot is in it (on the seat), the outer ring is
-  still drafting, its dashed top edge the danger line (half the draft); the dot turns square when you are in a wheel's
-  box, gray with no wheel. The level keeps its wheel for 3 s while it still gives half the best draft, so it doesn't
-  jump with every wheel change. Its color says what to do with power: white hold, orange more (brighter orange: jump),
-  blue ease. When the bunch is leaving you (a split) the seat becomes the back of the bunch, so the dot jumps to the
-  top edge, a tail trailing it: the faster they leave, the longer it is. Power level: the dot shows what gets you to the
-  seat, up for more power, down for less; under it what to add or take off (+30 / −40), "jump" when the gap
-  grows past the danger line, "coast" to drift back. "Jump" starts at a share of your max power (settings, You tab:
-  Jump over, 50%; never under your FTP).
+- **Position level** (a drawing, never spoken): where to go and how hard to pedal. You are the mark in the middle; steer
+  to the dot, the best seat behind your wheel (wheel gap 3–4 m, in its line). Forward is up: dot up, move up; dot left,
+  move left; when the seat is off the tile the dot waits at that edge. The ring lights up when you are there: do
+  nothing. The dot's color and the number under it are the power: white and no number, hold; orange, add (+30);
+  blue, take off (−40); "jump" when the gap grows too far to close steadily, "coast" to drift back. Gray with no
+  wheel. It keeps its wheel for 3 s while that still gives half the best draft, so it doesn't jump with every wheel
+  change. When the bunch is leaving you (a split, races only) the seat becomes the back of the bunch, so the dot jumps
+  to the top. "Jump" starts at a share of your max power (settings, You tab: Jump over, 50%; never under your FTP).
+- **Power level** (a drawing): the same power on its own, as a tube: the dot up for more power, down for less, with
+  the number under it.
 - **Director**: the one call to act on now. Plus a word slot per meter, and power, speed, draft, cadence, heart rate
   and grade.
 
@@ -77,7 +75,7 @@ windows always show it. Times are in seconds, never meters.
   inside already; each bend its own call, so two bends the same way are both said.
 - **Gap and split**: "gap" is you and your wheel (your wheel gap past the best seat and growing: close it). "Split" is
   the bunch leaving you: drawing away over half a minute while you ride under their power (a climb where it looks
-  fine), or a hole opening in a surge with the riders beyond it going faster. Said once per split; the Position level
+  fine), or a hole opening in a surge with the riders beyond it going faster. In races only, said once per split; the Position level
   shows it after. While it's on: no "back off" or "coast", and the Power level asks for what keeps you with the bunch.
 - **Which calls you hear** is yours, call by call, on the Calls tab (a chime, the voice, both or neither). A fresh install
   doesn't speak "ease off", "drop back" or being passed: they stay on screen, and the Wheel gap tile

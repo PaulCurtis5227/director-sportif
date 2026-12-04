@@ -7,29 +7,35 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {levelView, powerView, levelFields, LEVEL_SIDE_X} from '../pages/src/level-tiles.mjs';
+import {levelView, powerView, powerText, levelFields, LEVEL_SIDE_X} from '../pages/src/level-tiles.mjs';
 import {gridGroups, slotView} from '../pages/src/grid-fields.mjs';
 
-test('position level as drawn: steer to the dot (the seat from you), forward is up, square in the box, gray with no wheel', () => {
+test('position level as drawn: steer to the dot (the seat from you), forward is up, pinned at the edges, gray with no wheel', () => {
     const seat = levelView({ring: 'inner', alongM: 0, sideM: 0, boxed: false});
-    assert.deepEqual(seat, {gray: false, x: 0, y: 0, arrow: null, boxed: false, inner: true, tone: 'hold', split: false, tail: 0});
+    assert.deepEqual(seat, {gray: false, x: 0, y: 0, inner: true, tone: 'hold', split: false, text: '', kind: ''});
     const close = levelView({ring: 'outer', alongM: 2, sideM: 0.4, boxed: true});
     assert.equal(close.y, 2, 'closer than the seat: the dot below you, drop back');
     assert.ok(Math.abs(close.x + 0.4 * LEVEL_SIDE_X) < 1e-9, 'you right of the seat: the dot left, steer left');
-    assert.equal(close.boxed, true);
     assert.equal(close.inner, false);
+    assert.equal('boxed' in close, false, 'no box square (v0.78.0)');
     const far = levelView({ring: 'outside', alongM: -9, sideM: 0});
-    assert.equal(far.arrow, 'up', 'the seat far ahead: an arrow up the top edge, move up');
-    assert.ok(far.y > -6);
-    assert.equal(levelView({ring: 'outer', alongM: 0, sideM: -2}).arrow, 'right', 'you left of the seat: steer right');
-    assert.equal(levelView({ring: 'outer', alongM: 4, sideM: 0}).arrow, 'down');
-    for (const [a, s] of [[-9, 0.5], [0, -2], [0, 2], [4, 1]]) {
-        const v = levelView({ring: 'outer', alongM: a, sideM: s});
-        const way = v.arrow === 'up' ? v.y < 0 : v.arrow === 'down' ? v.y > 0 : v.arrow === 'left' ? v.x < 0 : v.x > 0;
-        assert.ok(way, `the arrow points the dot's way: ${a}, ${s} -> ${v.arrow}`);
-    }
+    assert.equal('arrow' in far, false, 'no arrows (v0.78.0)');
+    assert.ok(far.y < -5 && far.y > -6, 'the seat far ahead: the dot pinned at the top edge, move up');
+    assert.ok(levelView({ring: 'outer', alongM: 0, sideM: -2}).x > 4, 'you left of the seat: the dot pinned right');
+    assert.ok(levelView({ring: 'outer', alongM: 4, sideM: 0}).y > 3, 'pinned at the bottom');
     assert.equal(levelView({state: 'alone', value: null}).gray, true);
     assert.equal(levelView(null).gray, true);
+});
+
+test('position level: the Power level number under the dot, in the dot color', () => {
+    const more = levelView({ring: 'outer', alongM: -3, sideM: 0, tone: 'more', diffW: 30});
+    assert.equal(more.text, '+30');
+    assert.equal(more.tone, 'more');
+    assert.equal(levelView({ring: 'outer', alongM: 2, sideM: 0, tone: 'ease', diffW: -40}).text, '−40');
+    assert.equal(levelView({ring: 'inner', alongM: 0, sideM: 0, tone: 'hold', diffW: 0}).text, '', 'hold: nothing');
+    assert.deepEqual(powerText(500, 'jump'), {text: 'jump', kind: 'jump'});
+    assert.deepEqual(powerText(-200, 'coast'), {text: 'coast', kind: 'coast'});
+    assert.deepEqual(powerText(undefined), {text: '', kind: ''}, 'no Power level (alone): no number');
 });
 
 test('power level as drawn: the dot up asks for more power; the number under it; jump and coast pinned', () => {

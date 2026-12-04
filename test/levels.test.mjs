@@ -177,3 +177,48 @@ test('the engine alone: the level shows (free), the power level does not', () =>
     assert.equal(d.meters.level.level, 'good');
     assert.equal(d.meters.powerLevel.value, null);
 });
+
+// v0.77.1 (2026-12-03 free ride, riding easy on purpose: 36 "split" said in an hour): a split only in a race
+test('split: the bunch leaving you is a split in a race, never on a free ride or a group ride', () => {
+    const ride = raceFor => {
+        const e = new MeterEngine({fitnessFor: () => ({ftpW: 234, frcJ: 16000}), raceFor: () => raceFor});
+        let splits = 0, x = 0;
+        for (let k = 0; k < 60; k++) {
+            const wt = 100000 + k * 1000, all = [];
+            if (k >= 10) x += 1.2;   // the five ahead ride 4.3 km/h faster from 10 s on, you at 150 W
+            for (let i = 0; i < 6; i++) {
+                const ahead = i === 5 ? 0 : (5 - i) * 3 + x, kmh = i === 5 || k < 10 ? 36 : 36 + 4.3;
+                all.push({athleteId: i + 1, self: i === 5, watching: i === 5, gapDistance: -ahead, athlete: {height: 183, weight: 75},
+                          state: {worldTime: wt, speed: kmh, courseId: 6, roadId: 5, roadTime: 505000, reverse: false, roadPosition: 90 * 113513,
+                                  power: i === 5 ? 150 : 330, altitude: 100, grade: 0, draft: 40, x: 36 / 3.6 * wt / 10 + ahead * 100, y: 0}});
+            }
+            if (e.update(all)?.ds?.split) splits++;
+        }
+        return splits;
+    };
+    assert.ok(ride(true) > 0, 'a race: the split is seen');
+    assert.equal(ride(false), 0, 'not a race: none');
+    assert.equal(ride(null), 0, 'not known yet: none');
+});
+
+// v0.77.1 (2026-12-03: "a position arrow point left when pinned left"): within 0.3 m of a rail the level never asks you
+// further toward it, though your wheel rides closer to it
+test('the level: on the rail, the seat is not further out than you', () => {
+    const run = mePos => {
+        const e = new MeterEngine({fitnessFor: () => ({ftpW: 234, frcJ: 16000})});
+        let r;
+        for (let k = 0; k < 8; k++) {
+            const wt = 100000 + k * 1000, all = [];
+            for (let i = 0; i < 5; i++) {
+                const ahead = (2 - i) * 4.5, pos = i === 2 ? mePos : i === 1 ? 88.05 : 90;   // your wheel (2) hugs the left rail
+                all.push({athleteId: i + 1, self: i === 2, watching: i === 2, gapDistance: -ahead, athlete: {height: 183, weight: 75},
+                          state: {worldTime: wt, speed: 40, courseId: 6, roadId: 5, roadTime: 505000, roadCompletion: 505000, reverse: false, roadPosition: pos * 113513,
+                                  power: 220, altitude: 100, grade: 0, draft: i === 0 ? 0 : 60, x: 40 / 3.6 * wt / 10 + ahead * 100, y: 0}});
+            }
+            r = e.update(all);
+        }
+        return r.ds.level;
+    };
+    assert.equal(run(88.3).sideM, 0, '0.25 m off the rail: not "go left"');
+    assert.ok(Math.abs(run(88.6).sideM - 0.55) < 0.01, 'further in: the wheel\'s line, as before');
+});

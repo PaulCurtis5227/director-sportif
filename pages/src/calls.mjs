@@ -31,7 +31,7 @@ export const CALL_TYPES = [
     {id: 'passed', label: 'Being passed', hint: 'a rider creeps up on you', tones: [660]},
     {id: 'gap', label: 'Gap', hint: '"gap": your gap to your wheel past the best seat and growing; "close up" 10 m+ off it. v0.75.0: you and your wheel only (the bunch leaving is Split)',
      tones: [740, 1100]},
-    {id: 'split', label: 'Split', hint: '"split", once per split: the bunch leaving you (drawing away on a climb while you ride under them, a hole opening in a surge, the group you rode with getting away). The Position level shows it after: the dot at the back, a tail up to them (v0.75.0; took your Gap opening choices)',
+    {id: 'split', label: 'Split', hint: '"split", once per split, in races only: the bunch leaving you (drawing away on a climb while you ride under them, a hole opening in a surge, the group you rode with getting away). The Position level shows it after: the dot at the back, a tail up to them (v0.75.0; took your Gap opening choices)',
      tones: [740, 1100, 740]},
     {id: 'blocked', label: 'Ease off (blocked)', hint: "about to enter the wheel's box, or pushing into it, with no room to step out: about 40 W at 40 km/h. Never while you move up through the group", tones: [1320, 880]},
     {id: 'step', label: 'Step out', hint: "about to enter the wheel's box: half a meter left or right, out of its line, and it costs nothing (v0.57.0: its own row, was part of Blocked)",

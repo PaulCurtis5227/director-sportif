@@ -138,7 +138,7 @@ export function tuckReachS({kmh, targetKmh, power, model, grade = 0, ahead = nul
     }
     return null;
 }
-import {BendMap, RoadRails, lateralSituation, bendCue, bendsAlong, BEND_LOOK_M, BEND_LOOK_S, BEND_MIN_DEG} from './engine/bend-live.mjs';
+import {BendMap, RoadRails, railLanes, lateralSituation, bendCue, bendsAlong, BEND_LOOK_M, BEND_LOOK_S, BEND_MIN_DEG} from './engine/bend-live.mjs';
 import {MoveUpCoach, SprintCoach, IntermediateCoach, NudgeCoach, decelAt, ftpKick, sprintWheels, fastCloser, sprintSettled, SETTLED, KEEP_GOING_M, lateralDepth}
     from './engine/director.mjs';
 import {predictedCap, crowdingCue} from './engine/draft-live.mjs';
@@ -207,6 +207,16 @@ export function distanceAlong(pts, xy, maxCm = BEND_SAME_CM) {
  * (27:46–30:40) with no call: the gap yo-yoed, so "losing group" (it needs 6 m of growth in 30 s) never fired.
  */
 export const SPLIT_SAY_S = 8;   // a split's word is a call only in its first seconds: said once, the level carries it after (PLAN §34)
+/* v0.77.1 (2026-12-03 free ride, riding easy on purpose: 63 splits, 36 "split" said in an hour; "excessive"): a split only
+   in a race (raceFor true: a race event, or Practice race), a hole (GapWatch) or a drop (DropWatch) only once it has lasted
+   SPLIT_HOLD_S (most were 0–15 s; SplitWatch's slow / surge have their own holds). Races 14 -> 12 said in 1.7 h, the
+   11-29 drop still called (research/2026-12-03/ride-check.mjs, 2026-11-29/split-replay.mjs). Not "once a minute": the
+   11-29 drop came 47 s after a short split. */
+export const SPLIT_HOLD_S = 5;
+/* The Position level's seat stays on the road (v0.77.1; the user, 2026-12-03: "a position arrow point left when pinned
+   left"): a wheel's line or a bend's inside past the rails learned there (RoadRails) is drawn at the rail, and within
+   RAIL_NEAR_M of a rail the level never asks you further toward it. */
+export const RAIL_NEAR_M = 0.3;
 export const OFF_BACK = {minM: 10, holdS: 3};   // the feather looks up the whole climb (or to the next arch): Alpe du Zwift is 12 km
 
 /*
@@ -346,6 +356,7 @@ export class MeterEngine {
         this.splitWatch = new SplitWatch();    // PLAN §34: the bunch leaving you, slow (a climb's drift) or in a surge
         this.wheelGap = new WheelGapWatch();   // PLAN §34: "gap", you and your wheel only
         this.splitFrom = null;                 // when the split showing now began (wt): its word once, at the start
+        this.splitSeen = null;                 // when the hole / drop now seen began (wt): SPLIT_HOLD_S
         this.bridgeCoach = new BridgeCoach();  // the bridge call, while bridgeArmed (the window's Bridge button)
         // a teammate (or you) in your race with no heart rate: made once (constructor), never here. v0.63.1: the window
         // keeps it for "I know", and this runs again on the first tick (a new rider), so a fresh one here left "I know"
@@ -387,7 +398,7 @@ export class MeterEngine {
     stepFor(entries, me) {
         const wt = me.state.worldTime, was = this.stepWas;
         const kept = was && wt - was.wt <= STEP_KEEP_S * 1000 ? was.side : null;
-        const side = stepSide(entries, me, undefined, {keep: kept});
+        const side = stepSide(entries, me, undefined, {keep: kept, edges: this.rails.edgesAt(me.state)});   // v0.77.1: the rails learned here
         if (kept && side !== kept) {   // the called side isn't free now (taken, or no room either way)
             this.stepAgainst ??= wt;
             if (wt - this.stepAgainst < STEP_SWITCH_S * 1000) {
@@ -514,14 +525,18 @@ export class MeterEngine {
         // PLAN §34 (v0.75.0; 2026-11-29: "gap opening" read as the wheel while the bunch drew away): two meanings.
         // split = the bunch leaving you: SplitWatch (slow / surge), the hole opening in front of your wheel or the next
         // (GapWatch), or losing the group you rode with (DropWatch). Not after your jump or past the line.
-        const noSplit = settling || v < 5 || this.sprintCoach.jumped ||
+        const noSplit = settling || v < 5 || this.sprintCoach.jumped || this.raceFor(me) !== true ||
             (me.remainingType === 'event' && me.remainingMetric === 'distance' && Number.isFinite(me.remaining) && me.remaining <= 0);
         if (settling) this.splitWatch.reset();
         const sw = settling ? null : this.splitWatch.update({wt: s.worldTime, me: {v, wkg: power / (me.athlete?.weight || 75)},
                                                              riders: splitRiders(entries, me, leads(entries))});
-        const split0 = noSplit ? null : sw ? {...sw} :
+        const split1 = noSplit ? null : sw ? {...sw} :
             gapping ? {kind: 'hole', n: gapping.beyond, backM: (inline ? inline.gap : 0) + gapping.holeM, rateMps: gapping.rateMs} :
             drop ? {kind: 'drop', n: drop.riders, backM: drop.gapM + BIKE_LENGTH_M, rateMps: drop.growM / 30} : null;
+        // a hole or a drop counts once it has lasted SPLIT_HOLD_S (v0.77.1)
+        if (!split1) this.splitSeen = null;
+        else this.splitSeen ??= s.worldTime;
+        const split0 = split1 && (sw || s.worldTime - this.splitSeen >= SPLIT_HOLD_S * 1000) ? split1 : null;
         if (!split0) this.splitFrom = null;
         else this.splitFrom ??= sw ? sw.startWt : s.worldTime;
         const split = split0 ? {...split0, startWt: this.splitFrom, fresh: s.worldTime - this.splitFrom < SPLIT_SAY_S * 1000} : null;
@@ -881,12 +896,21 @@ export class MeterEngine {
         // the seat sideways: the wheel's line, or in a bend where the inside pays, that line (above, levelBend). No wheel
         // (alone, at the front, no draft): nothing to lose, so where you are or a bend's inside (the user, 2026-11-28:
         // "When I am alone there is no cost, when I am at the front of the pack there is no cost")
-        const bendSideM = this.levelBend ? laneNow - this.levelBend.seatLane : null;   // you right of the bend's seat
+        // the seat kept on the road (RAIL_NEAR_M): sideM = you right of the seat
+        const rail = railLanes(this.rails.edgesAt(s), s.reverse);
+        const onRoad = sideM => {
+            if (!rail || !Number.isFinite(sideM) || !Number.isFinite(laneNow)) return sideM;
+            let seat = Math.min(rail[1], Math.max(rail[0], laneNow - sideM));
+            if ((seat < laneNow && laneNow - rail[0] <= RAIL_NEAR_M) || (seat > laneNow && rail[1] - laneNow <= RAIL_NEAR_M)) seat = laneNow;
+            return laneNow - seat;
+        };
+        const bendSideM = this.levelBend ? onRoad(laneNow - this.levelBend.seatLane) : null;   // you right of the bend's seat
+        const wheelSideM = levelWheel ? onRoad(-levelWheel.lane / UNIT_PER_M * (s.reverse ? -1 : 1)) : 0;
         // a split (PLAN §34): the seat is the back of the bunch ahead, wheel or no wheel
-        const level = split ? {...positionLevel({gap: split.backM, sideM: bendSideM ?? (levelWheel ? -levelWheel.lane / UNIT_PER_M * (s.reverse ? -1 : 1) : 0)},
+        const level = split ? {...positionLevel({gap: split.backM, sideM: bendSideM ?? wheelSideM},
                                                 {boxShare: sit && sit.box ? sit.box.share : 0}),
                                split: {kind: split.kind, rateMps: split.rateMps}} :
-            levelOn ? positionLevel({gap: levelWheel.gap, sideM: bendSideM ?? -levelWheel.lane / UNIT_PER_M * (s.reverse ? -1 : 1)},
+            levelOn ? positionLevel({gap: levelWheel.gap, sideM: bendSideM ?? wheelSideM},
                                               {boxShare: sit && sit.box ? sit.box.share : 0, bend: bendSideM != null}) :
             me.self && !settling && v > 5 ? freeLevel(bendSideM) : null;
         let powerLevel = null;

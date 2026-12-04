@@ -201,7 +201,7 @@ export const STEP_AHEAD_M = 4;
 // 92.3 / 88.3, so "move right" ran on with you 0.3 m from where riders stop
 export const ROAD_M = {forward: [88, 92.0], reverse: [84, 88.0]};
 
-export function stepSide(entries, me, lead = leads(entries), {keep = null} = {}) {
+export function stepSide(entries, me, lead = leads(entries), {keep = null, edges} = {}) {
     if (!me || !me.state) return null;
     const s = me.state, mine = lead.get(me);
     if (mine == null) return null;
@@ -219,9 +219,11 @@ export function stepSide(entries, me, lead = leads(entries), {keep = null} = {})
         }
     }
     if (!wheel) return null;
-    const [lo, hi] = s.reverse ? ROAD_M.reverse : ROAD_M.forward;
+    // the rails: edges [lo, hi] (roadPosition, m) learned where you ride (bend-live RoadRails, v0.77.1: ROAD_M is not every
+    // road's range), null = not known; not given: ROAD_M when you're near it
     const pos = (s.roadPosition ?? NaN) / UNIT_PER_M;
-    const known = pos >= lo - 1 && pos <= hi + 1;   // outside that: not a road we measured, no edges
+    const [lo, hi] = edges || (s.reverse ? ROAD_M.reverse : ROAD_M.forward);
+    const known = edges !== undefined ? !!edges : pos >= lo - 1 && pos <= hi + 1;   // outside that: not a road we measured, no edges
     const sign = s.reverse ? -1 : 1;                // + roadPosition is your right on a forward road
     const room = dir => !known || (pos + dir * sign * STEP_M >= lo && pos + dir * sign * STEP_M <= hi);
     const left = !taken.left && room(-1), right = !taken.right && room(1);
