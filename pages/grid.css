@@ -49,3 +49,59 @@ html.grid #status {
 html.grid #status[hidden] {
     display: none;
 }
+
+/*
+ * v0.79.1: a Grid holding only the Draft bar is a strip laid over Zwift's thin blue draft bar (the user, 2026-12-05: a
+ * window "on the order of 5-10 pixels by ~500"): the bar fills the window edge to edge, nothing else takes room. Its name
+ * (the tile's own, if set) sits on the bar's left end, sized to the strip's height. The waiting line is hidden: the bar
+ * grays instead.
+ */
+html.grid.bar-window,
+html.grid.bar-window body {
+    overflow: hidden;
+}
+html.grid.bar-window #content.tiles {
+    display: block;
+    padding: 0;
+    gap: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+}
+html.grid.bar-window .tile {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border-radius: 0;
+}
+html.grid.bar-window .tile .reading,
+html.grid.bar-window .tile.graphic .reading {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+}
+html.grid.bar-window .tile .level-draft,
+html.grid.bar-window .tile.large .level-draft,
+html.grid.bar-window .tile.small .level-draft {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+html.grid.bar-window .tile .key {
+    position: absolute;
+    left: 0.3em;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 1;
+    font-size: min(0.7em, 80vh);
+    line-height: 1;
+    pointer-events: none;
+}
+html.grid.bar-window .tile .key:empty,
+html.grid.bar-window .tile .label,
+html.grid.bar-window .tile .sub-label,
+html.grid.bar-window #status {
+    display: none;
+}

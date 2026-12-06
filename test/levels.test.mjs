@@ -222,3 +222,18 @@ test('the level: on the rail, the seat is not further out than you', () => {
     assert.equal(run(88.3).sideM, 0, '0.25 m off the rail: not "go left"');
     assert.ok(Math.abs(run(88.6).sideM - 0.55) < 0.01, 'further in: the wheel\'s line, as before');
 });
+
+test('still turning (v0.79.0): Zwift\'s heading falling = a right turn; a straight road or a slow drift is no turn', async () => {
+    const {MeterEngine, TURN_NOW_DEG_S} = await import('../pages/src/meter-engine.mjs');
+    const e = new MeterEngine();
+    const at = (t, h) => e.turningNow({worldTime: 1e9 + t * 1000, heading: h});
+    assert.equal(at(0, 100), null, 'one heading: no turn yet');
+    at(1, 90);
+    assert.equal(at(2, 80), 'right', 'heading falling 10°/s: turning right');
+    const f = new MeterEngine();
+    for (let t = 0; t <= 3; t++) f.turningNow({worldTime: 1e9 + t * 1000, heading: (355 + t * 10) % 360});
+    assert.equal(f.turningNow({worldTime: 1e9 + 4000, heading: 35}), 'left', 'rising through 360: left');
+    const g = new MeterEngine();
+    for (let t = 0; t <= 3; t++) g.turningNow({worldTime: 1e9 + t * 1000, heading: 50 + t * (TURN_NOW_DEG_S / 2)});
+    assert.equal(g.turningNow({worldTime: 1e9 + 4000, heading: 50 + 4 * TURN_NOW_DEG_S / 2}), null, 'a slow drift: straight');
+});

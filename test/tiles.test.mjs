@@ -5,6 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {labelOf, tileName} from '../pages/src/tiles.mjs';
 import {DEFAULT_TILES, DEFAULT_RANGES, MAX_COLUMNS, newTile, moveTile, cleanTiles, fieldCatalog, rangeLevel, shownNumber,
     layout} from '../pages/src/tiles.mjs';
 import {meterFields} from '../pages/src/meter-fields.mjs';
@@ -37,8 +38,8 @@ test('new tiles get unique ids', () => {
 test('saved tiles are cleaned: unknown meters dropped, bad sizes normal, nothing saved = the defaults', () => {
     const out = cleanTiles([{id: 'x', field: 'ds-gap', size: 'huge'}, {id: 'y', field: 'gone'}, null,
                             {id: 'z', field: 'ds-pack', size: 'small', note: false}], ids);
-    assert.deepEqual(out, [{id: 'x', field: 'ds-gap', size: 'normal', note: true, warn: null, alarm: null},
-                           {id: 'z', field: 'ds-pack', size: 'small', note: false, warn: 25, alarm: 40}]);
+    assert.deepEqual(out, [{id: 'x', field: 'ds-gap', size: 'normal', note: true, warn: null, alarm: null, label: null},
+                           {id: 'z', field: 'ds-pack', size: 'small', note: false, warn: 25, alarm: 40, label: null}]);
     assert.deepEqual(cleanTiles(undefined, ids), DEFAULT_TILES);
     assert.deepEqual(cleanTiles([], ids), [], 'an emptied list stays empty');
 });
@@ -102,4 +103,18 @@ test('layout: columns and tiles shown; old horizontal mode = one row', () => {
     assert.equal(layout(t, {columns: 1, horizMode: true}).columns, 1, 'columns, once set, win');
     assert.equal(layout(Array(20).fill(t[0]), {columns: 99}).columns, MAX_COLUMNS);
     assert.deepEqual(layout([], {columns: 3}), {shown: [], columns: 1});
+});
+
+test('a tile’s own name: kept through cleaning, "-" = none, empty / missing = the meter’s own, one line, 40 at most', () => {
+    const ids = new Set(['ds-draft-bar']);
+    const [a, b, c] = cleanTiles([{id: 'a', field: 'ds-draft-bar', label: '  Draft  box '}, {id: 'b', field: 'ds-draft-bar', label: '-'},
+                                  {id: 'c', field: 'ds-draft-bar'}], ids);
+    assert.equal(a.label, 'Draft box');
+    assert.equal(b.label, '');
+    assert.equal(c.label, null);
+    assert.equal(tileName(a, 'Draft'), 'Draft box');
+    assert.equal(tileName(b, 'Draft'), '', 'no name');
+    assert.equal(tileName(c, 'Draft'), 'Draft');
+    assert.equal(labelOf('x'.repeat(60)).length, 40);
+    assert.equal(labelOf(7), null);
 });

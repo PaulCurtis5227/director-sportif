@@ -7,7 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {levelView, powerView, powerText, levelFields, LEVEL_SIDE_X} from '../pages/src/level-tiles.mjs';
+import {levelView, powerView, powerText, draftBarView, levelFields, LEVEL_SIDE_X} from '../pages/src/level-tiles.mjs';
 import {gridGroups, slotView} from '../pages/src/grid-fields.mjs';
 
 test('position level as drawn: steer to the dot (the seat from you), forward is up, pinned at the edges, gray with no wheel', () => {
@@ -82,4 +82,25 @@ test('the levels\' wheel is sticky: a wheel change waits 3 s while yours still g
     assert.equal(pick(sticky, 1000, 7, 2.5), 2, 'the level holds yours');
     assert.equal(pick(sticky, 3000, 7, 2.5), 2);
     assert.equal(pick(sticky, 4000, 7, 2.5), 3, '3 s later: the new wheel');
+});
+
+test('the Draft bar: net draft as a share of the most you can get, from the middle out; gray without it', async () => {
+    assert.deepEqual(draftBarView({value: 0.1}), {gray: false, share: 0.1, gross: 0.1}, '10% fills the middle tenth');
+    assert.deepEqual(draftBarView({value: 0.3, gross: 0.45}), {gray: false, share: 0.3, gross: 0.45}, 'Zwift’s 45%: the box’s 15 points in red at both ends');
+    assert.equal(draftBarView({value: 0.3, gross: 0.2}).gross, 0.3, 'never shorter than the blue');
+    assert.equal(draftBarView({value: 0.9, gross: 1.3}).gross, 1, 'capped at the full bar');
+    assert.equal(draftBarView({value: 1.4}).share, 1, 'a van past the cap: full, no further');
+    assert.equal(draftBarView({value: -0.2}).share, 0);
+    assert.equal(draftBarView({value: null, state: 'settling'}).gray, true);
+    assert.equal(draftBarView(null).gray, true);
+    const {buildData} = await import('../pages/src/ds-data.mjs');
+    const ds = {groupSize: 6, netDraftW: 60, netDraftQ: 0.3, draftQ: 0.42};
+    const d = buildData({me: {state: {}}, ds});
+    assert.equal(d.meters.draftBar.value, 0.3);
+    assert.equal(d.meters.draftBar.gross, 0.42, 'Zwift’s own draft, for the red ends');
+    assert.equal(buildData({me: {state: {}}, ds: {groupSize: 6, draftless: true, netDraftQ: 0.3}}).meters.draftBar.value, 0.3, 'a TT bike in a TTT: its draft');
+    assert.equal(buildData({me: {state: {}}, ds: {groupSize: 1, draftless: true, netDraftQ: 0}}).meters.draftBar.value, 0, 'alone on a TT bike: empty, not gray');
+    const f = levelFields().find(x => x.id === 'ds-draft-bar');
+    assert.equal(f.graphic, 'draftbar');
+    assert.equal(f.meter, 'draftBar');
 });

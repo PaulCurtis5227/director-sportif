@@ -301,6 +301,11 @@ html[data-theme="transparent-dark"] .tile {
     width: 4.2em;
 }
 
+/* v0.79.1: the tile's own name (empty = the meter's, - = none) */
+.settings-page .tile-row input.tile-label {
+    width: 6.5em;
+}
+
 .settings-page .tile-row input.range.warn {
     border-color: #f9c74f;
 }
@@ -622,3 +627,11 @@ html[data-theme="transparent-dark"] #content.control {
 svg.gray .lv-inner, svg.gray .lv-tube { fill: #ffffff06; stroke: #ffffff33; }
 svg.gray .lv-you, svg.gray .lv-tube-mid { stroke: #ffffff22; }
 svg .hidden { display: none; }
+/* v0.79.0: the Draft bar, sideways, filled from the middle out (level-tiles.mjs DraftBarDrawing) */
+.tile .level-draft { width: 10em; height: 0.9em; }
+.tile.large .level-draft { width: 14em; height: 1.2em; }
+.tile.small .level-draft { width: 7em; height: 0.65em; }
+.lv-draft-track { fill: #ffffff14; stroke: #ffffff55; stroke-width: 0.6; vector-effect: non-scaling-stroke; }
+.lv-draft-fill { fill: #2f9bff; }
+.lv-draft-box { fill: #e8433a; }   /* v0.79.1: what the box takes, at both ends of Zwift's draft */
+svg.gray .lv-draft-track { fill: #ffffff06; stroke: #ffffff22; }

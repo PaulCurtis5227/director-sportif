@@ -20,6 +20,10 @@
  *   packNote      one line: what makes the spot cost that
  *   netDraftW     v0.69.0: the draft you really get (W): Zwift's draft (a van's boost in it) less the box's cut (packW
  *                 as computed, a pair too); null settling
+ *   netDraftQ     v0.79.0: netDraftW as a share of the most draft you can get (predictedCap at your speed), 0..; null
+ *                 settling, slow or without your height and weight (the Draft bar tile)
+ *   draftQ        v0.79.1: Zwift's own draft (s.draft) on the same scale: the Draft bar's whole length, the box's cut in red
+ *                 at both ends (the user, 2026-12-05: "extended by the penalty box in red at both ends")
  *   positionW     what your spot costs against the best-placed rider in your group (position.mjs), 10 s; null alone,
  *                 coasting or settling
  *   positionNote  the move that saves the most from where you sit
@@ -171,7 +175,7 @@ export const STEP_DOING_MS = 0.3;
 export const LEVEL_PICK = {stickyS: 3, stickyShare: 0.5};
 export const LANE_V_S = 1.5;
 import {FrcBalance, FRC_DEFAULT_KJ} from './engine/frc-live.mjs';
-import {remainingOnSurface, profileAheadOnMap, RoadTraffic} from './engine/road-map.mjs';
+import {remainingOnSurface, profileAheadOnMap, RoadTraffic, roadPercent} from './engine/road-map.mjs';
 import {SURFACES} from './engine/surfaces.mjs';
 import {riderModel} from './rider-model.mjs';
 
@@ -213,6 +217,10 @@ export const SPLIT_SAY_S = 8;   // a split's word is a call only in its first se
    11-29 drop still called (research/2026-12-03/ride-check.mjs, 2026-11-29/split-replay.mjs). Not "once a minute": the
    11-29 drop came 47 s after a short split. */
 export const SPLIT_HOLD_S = 5;
+/* v0.79.0: you are still turning (a bend's next call waits) when Zwift's heading turns TURN_NOW_DEG_S+ over TURN_NOW_S */
+export const TURN_NOW_S = 2, TURN_NOW_DEG_S = 6;
+// the feather's countdown: said once its target has held still this long and is this close (v0.79.0)
+export const FEATHER_SETTLE_S = 3, FEATHER_SAY_S = 30;
 /* The Position level's seat stays on the road (v0.77.1; the user, 2026-12-03: "a position arrow point left when pinned
    left"): a wheel's line or a bend's inside past the rails learned there (RoadRails) is drawn at the rail, and within
    RAIL_NEAR_M of a rail the level never asks you further toward it. */
@@ -357,6 +365,7 @@ export class MeterEngine {
         this.wheelGap = new WheelGapWatch();   // PLAN §34: "gap", you and your wheel only
         this.splitFrom = null;                 // when the split showing now began (wt): its word once, at the start
         this.splitSeen = null;                 // when the hole / drop now seen began (wt): SPLIT_HOLD_S
+        this.headings = [];                    // your heading lately [{wt, h (deg)}]: turningNow
         this.bridgeCoach = new BridgeCoach();  // the bridge call, while bridgeArmed (the window's Bridge button)
         // a teammate (or you) in your race with no heart rate: made once (constructor), never here. v0.63.1: the window
         // keeps it for "I know", and this runs again on the first tick (a new rider), so a fresh one here left "I know"
@@ -395,6 +404,19 @@ export class MeterEngine {
      * 2026-11-11: "a lot of text going up that just couldn't make up its mind. left, right, ease off": 5:02–5:05 a
      * rider on the edge of the taken zone made it ease off, step right, step left in 3 s).
      */
+    /* Which way you are turning now: 'right' | 'left' | null (Zwift's heading, degrees, falls turning right: 2026-12-04 tracks). */
+    turningNow(s) {
+        if (!Number.isFinite(s.heading) || !Number.isFinite(s.worldTime)) return null;
+        const h = this.headings;
+        if (h.length && s.worldTime < h.at(-1).wt) h.length = 0;   // time went back: a new ride or a replay
+        h.push({wt: s.worldTime, h: s.heading});
+        while (h.length && s.worldTime - h[0].wt > TURN_NOW_S * 1000) h.shift();
+        const dt = (s.worldTime - h[0].wt) / 1000;
+        if (dt < 1) return null;
+        const d = ((h[0].h - s.heading + 540) % 360) - 180;   // + = turned right
+        return Math.abs(d) / dt >= TURN_NOW_DEG_S ? (d > 0 ? 'right' : 'left') : null;
+    }
+
     stepFor(entries, me) {
         const wt = me.state.worldTime, was = this.stepWas;
         const kept = was && wt - was.wt <= STEP_KEEP_S * 1000 ? was.side : null;
@@ -492,8 +514,15 @@ export class MeterEngine {
 
         const sit = packSituation(entries, me);
         if (this.roadMap) this.roadMap.ensure(s.courseId);
-        const surface = this.roadMap ? this.roadMap.at(s)?.surface ?? null : null;
+        const here = this.roadMap ? this.roadMap.at(s) : null;
+        const surface = here?.surface ?? null;
         const base = this.modelFor(me);
+        // how the road really rolls, from your own power (v0.79.0, engine/surface-learn.mjs; Makuri's "dirt" rolled as
+        // pavement): learned on the map's own surface, so a stretch once learned keeps being measured
+        if (this.roadMap?.learned && me.self && here) {
+            this.roadMap.tyre = base.tyre || 'road';
+            this.roadMap.learned.update(s, {massKg: base.massKg, mapSurface: here.mapSurface, atM: here.atM, tyre: this.roadMap.tyre});
+        }
         const model = {...base, crr: base.crr + (surface ? surfaceExtraCrr(surface, base.tyre || 'road') : 0)};
         // pack cost priced with your pavement Crr: riders pay the same pack extra on dirt as on pavement (2026-10-30, 6
         // recordings: +0.0022 vs +0.0027 in Crr); with the surface in, a tight spot read 96 W on dirt vs 22 W on pavement
@@ -762,7 +791,19 @@ export class MeterEngine {
                 const lookM = Math.max(BEND_LOOK_M[1], v * BEND_LOOK_S);
                 const onMapAhead = this.roadMap ? profileAheadOnMap(this.roadMap, s, lookM + 60, z => z, {route: sections, traffic, stepM: 5}) : null;
                 const fromMap = onMapAhead && onMapAhead.pts.length >= 4;
-                const candidates = fromMap ? bendsAlong(onMapAhead.pts).filter(x => Math.abs(x.angleDeg) >= BEND_MIN_DEG && x.startM >= BEND_LOOK_M[0])
+                // v0.79.0 (the user, 2026-12-04: "I will be in a left bend here the call for a right bend and the position
+                // meter want me to go right"): while you're still in a bend, the next one the other way waits until it ends,
+                // its call and the level's seat both (replay 12-03 / 12-04: half the bend calls' seconds came while still
+                // turning the other way; research/2026-12-04/bend-ahead-of-itself.mjs)
+                // "still in a bend": the map's road at you turning, or you still turning (Zwift's heading over the last
+                // TURN_NOW_S: the map's corner is sharp where your line rounds it, so the map looks straight first)
+                const along = fromMap ? bendsAlong(onMapAhead.pts) : [];
+                const inNow = along.find(x => x.startM < BEND_LOOK_M[0] && x.endM > 0 && Math.abs(x.angleDeg) >= BEND_MIN_DEG);
+                const turningNow = this.turningNow(s);   // 'right' | 'left' | null
+                const nowSide = inNow ? (inNow.right ? 'right' : 'left') : turningNow;
+                const against = x => nowSide != null && (x.right ? 'right' : 'left') !== nowSide;
+                if (nowSide && this.levelBend && (this.levelBend.right ? 'right' : 'left') !== nowSide) this.levelBend = null;   // into a bend the other way: that seat is done
+                const candidates = fromMap ? along.filter(x => Math.abs(x.angleDeg) >= BEND_MIN_DEG && x.startM >= BEND_LOOK_M[0] && !against(x))
                     : [this.bendMap.nextBend(s, 200, undefined, sections)].filter(Boolean);
                 const ctx = {v, q: draftQ ?? 0, cap: cap ?? 0.14, cda: model.cda, fRollN: model.crr * model.massKg * G,
                              lookM: fromMap ? lookM : undefined};
@@ -839,6 +880,14 @@ export class MeterEngine {
                     }
                 } else if (bend && startXY) {
                     this.bendRun = {xy: startXY, side: bend.side, call: bend, done: false};
+                    // research (v0.79.0; the user, 2026-12-04: "go right at an intersection that I am going left at"; 4 live
+                    // calls the replay can't reproduce): what the DS saw when it called the bend, for the recording
+                    // (meters.mjs: an event), so the next wrong turn can be traced to the road it followed
+                    const r1 = x => (Number.isFinite(x) ? Math.round(x) : null);
+                    this.bendNote = {side: bend.side, state: bend.state, inS: r1(bend.inS), startM: r1(b.startM), deg: r1(b.angleDeg), at: bend.at,
+                                     road: s.roadId, rev: !!s.reverse, pct: Number.isFinite(roadPercent(s)) ? Math.round(roadPercent(s) * 1000) / 1000 : null, heading: r1(s.heading),
+                                     xy: [r1(s.x), r1(s.y)], routeId: s.routeId ?? null, sections: sections?.sections?.length ?? null,
+                                     turnChoice: s.turnChoice ?? null, decision: s.routeDecisionIndex ?? null, via: onMapAhead.via || null};
                 }
                 const liveXY = this.bendRun ? this.bendRun.xy : startXY;
                 // the call running now stays live; once it stops, that bend is done
@@ -871,9 +920,20 @@ export class MeterEngine {
         // 'wait' too (no call): a steeper part is still ahead, so the finish's "FEATHER at jump" stays quiet (ds-data)
         // the seconds: the climb's speeds, and never faster than you're riding while you climb (2026-10-31: "fire in 4" at
         // 64 m and 15 km/h, the flat pace's seconds)
-        const feather = fc && fc.state ? {state: fc.state, grade: fc.grade,
-                                          inS: Math.max(secsAlong(featherRoad, fc.startM, this.pace.vFlat ?? v) || 0,
-                                                        (s.grade || 0) >= 0.015 ? fc.startM / Math.max(v, 2) : 0)} : null;
+        let feather = fc && fc.state ? {state: fc.state, grade: fc.grade,
+                                        inS: Math.max(secsAlong(featherRoad, fc.startM, this.pace.vFlat ?? v) || 0,
+                                                      (s.grade || 0) >= 0.015 ? fc.startM / Math.max(v, 2) : 0)} : null;
+        // v0.79.0 (Fine and Sandy 2026-12-04: "FEATHER in 75 … 70", then 115, then 145 -> 80 in 38 s as more of the climb
+        // came into view; the user fired it at the foot): the countdown starts only once the target has held still
+        // FEATHER_SETTLE_S and is within FEATHER_SAY_S; until then 'wait' (no word, the finish's "at jump" quiet too)
+        const tgt = this.featherPick.target;
+        if (!tgt) this.featherSaid = null;
+        else if (!this.featherSaid || this.featherSaid.atM !== tgt.atM) this.featherSaid = {atM: tgt.atM, since: s.worldTime, said: false};
+        if (feather && feather.state === 'ready' && this.featherSaid && !this.featherSaid.said) {
+            const still = (s.worldTime - this.featherSaid.since) / 1000 >= FEATHER_SETTLE_S;
+            if (still && feather.inS <= FEATHER_SAY_S) this.featherSaid.said = true;
+            else feather = {...feather, state: 'wait'};
+        }
         // the anvil you hold (v0.72.0): the 15 s ahead that drops the most (to the bottom of the descent or the next arch):
         // a push of its kilos down the slope (powerup-cue.mjs anvilCue); the seconds at the descent's speeds
         const anvil0 = me.self && !settling && featherRoad && held === 'ANVIL' ?
@@ -949,6 +1009,8 @@ export class MeterEngine {
             packW: !settling && L.size >= 3 ? packW : null,
             packNote: settling ? SETTLING_NOTE : packCostNote(sit, L),
             netDraftW: settling ? null : Math.max(0, (s.draft || 0) - packW),
+            netDraftQ: settling || !(cap > 0) || !(v > 3) ? null : Math.max(0, (s.draft || 0) - packW) / (cap * 0.5 * RHO * v ** 3),
+            draftQ: settling || !(cap > 0) || !(v > 3) ? null : Math.max(0, s.draft || 0) / (cap * 0.5 * RHO * v ** 3),
             positionW: pos.w,
             positionNote: pos.note,
             holdingW: hold.w,

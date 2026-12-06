@@ -210,6 +210,12 @@ export const VOCAB = {
         free: {word: '', help: 'No wheel, so no draft to keep: the best line is the cheapest, the inside of a bend ahead.'},
         'no-wheel': {word: '', help: 'No wheel to sit behind.'},
     },
+    draftBar: {
+        ...COMMON,
+        ok: {word: '', help: 'Zwift’s draft as a share of the most you can get at your size and speed: blue = what you really get, red at both ends = what the box takes.'},
+        settling: {word: '', help: 'Just teleported or joined: the draft settles in a few seconds.'},
+        none: {word: '', help: 'No draft to show: too slow, or your height and weight are not known yet.'},
+    },
     powerLevel: {
         ...COMMON,
         ok: {word: '', help: 'The power that brings you to the best seat behind your wheel, against yours: the number is what to add or take off.'},
@@ -491,6 +497,12 @@ export function buildData({me, ds}, {now = Date.now()} = {}) {
                            ds.holdingState === 'blocked' && ds.blockedStep ? {word: `step ${ds.blockedStep}`} : {}),   // the same words as Blocked
             pack: meter('pack', pack(ds.packW), draftless ? common : ds.packState || common || 'none'),
             net: meter('net', pack(ds.netDraftW), draftless ? common : settling ? 'settling' : 'ok'),
+            // v0.79.0: net draft as a share of the most you can get, 0..1 (the Draft bar tile: Zwift's blue bar, net); on a
+            // TT bike too (the user, 2026-12-04: "it should show what the draft is. In a TTT it should show the draft")
+            // v0.79.1: gross = Zwift's own draft on the same scale (the bar's whole length; gross − value = the box, in red)
+            draftBar: Number.isFinite(ds.netDraftQ) ? {value: ds.netDraftQ, gross: Number.isFinite(ds.draftQ) ? ds.draftQ : ds.netDraftQ,
+                                                       state: 'ok', level: null} :
+                {value: null, state: settling ? 'settling' : 'none', level: null},
             blocked: meter('blocked', pack(ds.blockedW), blockedState),
             passing: meter('passing', pack(ds.passKmh) ?? (common ? null : 0), passState),
             // below 0 = overlapping wheels: no word of its own (Blocked says "ease off" when it costs; the user, 2026-10-30)

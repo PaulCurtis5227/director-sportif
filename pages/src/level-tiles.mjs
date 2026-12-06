@@ -194,6 +194,48 @@ export class PowerDrawing {
     }
 }
 
+/*
+ * The Draft bar (v0.79.0; asked for 2026-12-04, to lay over Zwift's blue draft bar): a sideways bar filled from the
+ * middle out. v0.79.1 (the user, 2026-12-05: "extended by the penalty box in red at both ends ... a very thin blue line"):
+ * its whole length is Zwift's own draft (gross, as Zwift's bar shows it), the middle in blue is what you really get (net:
+ * Zwift's draft less the box's cut), the red at both ends is what the box takes. Shares of the most draft you can get at
+ * your size and speed: 10% fills the middle tenth. Nothing else is drawn.
+ *   draftBarView(meter) -> {gray, share (net, 0..1), gross (0..1, >= share)}
+ */
+export function draftBarView(m) {
+    if (!m || !Number.isFinite(m.value)) return {gray: true, share: 0, gross: 0};
+    const share = clamp(m.value, 0, 1);
+    return {gray: false, share, gross: Math.max(share, clamp(Number.isFinite(m.gross) ? m.gross : m.value, 0, 1))};
+}
+
+export class DraftBarDrawing {
+    constructor(host) {
+        const svg = svgEl('svg', {class: 'level-draft', viewBox: '0 0 100 10', preserveAspectRatio: 'none', role: 'img',
+                                  'aria-label': 'Draft bar: Zwift’s draft from the middle out, blue what you get, red what the box takes'});
+        svgEl('rect', {class: 'lv-draft-track', x: 0, y: 0, width: 100, height: 10}, svg);
+        this.box = svgEl('rect', {class: 'lv-draft-box', x: 50, y: 0, width: 0, height: 10}, svg);
+        this.fill = svgEl('rect', {class: 'lv-draft-fill', x: 50, y: 0, width: 0, height: 10}, svg);
+        this.svg = svg;
+        host.append(svg);
+        this.slider = new Slider(({share, gross}) => {
+            this.box.setAttribute('x', (50 - gross * 50).toFixed(2));
+            this.box.setAttribute('width', (gross * 100).toFixed(2));
+            this.fill.setAttribute('x', (50 - share * 50).toFixed(2));
+            this.fill.setAttribute('width', (share * 100).toFixed(2));
+        });
+        this.gray = true;
+        this.set(null);
+    }
+
+    /* m: the data object's `draftBar` meter, or null */
+    set(m) {
+        const v = draftBarView(m);
+        this.svg.classList.toggle('gray', v.gray);
+        this.slider.set({share: v.gray ? 0 : v.share, gross: v.gray ? 0 : v.gross}, {jump: this.gray});
+        this.gray = v.gray;
+    }
+}
+
 /* The Grid fields (grid-fields.mjs gridGroups): graphic, so the slot draws instead of printing a value. */
 export function levelFields() {
     return [
@@ -206,5 +248,9 @@ export function levelFields() {
         {id: 'ds-power-level', shortName: 'Power', longName: 'Power level', meter: 'powerLevel', graphic: 'power', format: () => null, suffix: '',
          tooltip: 'The power that gets you to the best seat: the dot shows what to do, up for more power, down for less. The ' +
                   'number is what to add or take off; "jump" when the gap grows past the danger line, "coast" to drift back.'},
+        {id: 'ds-draft-bar', shortName: 'Draft', longName: 'Draft bar', meter: 'draftBar', graphic: 'draftbar', format: () => null, suffix: '',
+         tooltip: 'Zwift’s draft as a share of the most you can get at your size and speed, filled from the middle out: ' +
+                  'blue in the middle is what you really get, red at both ends is what the box takes. Lay it over Zwift’s ' +
+                  'blue draft bar. Alone in a Grid it fills the whole window (a thin strip works).'},
     ];
 }

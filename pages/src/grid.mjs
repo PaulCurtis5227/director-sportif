@@ -15,7 +15,7 @@ import {CHANNEL, DATA_VERSION} from './ds-data.mjs';
 import {gridGroups, slotView, GRID_DEFAULT_TILES, GRID_TITLE, gridTitle} from './grid-fields.mjs';
 import {MAX_COLUMNS, cleanTiles, fieldCatalog, fitKey, layout} from './tiles.mjs';
 import {setStyles, windowFitter, tileEl, initTileEditor} from './window-ui.mjs';
-import {LevelDrawing, PowerDrawing} from './level-tiles.mjs';
+import {LevelDrawing, PowerDrawing, DraftBarDrawing} from './level-tiles.mjs';
 
 const doc = document.documentElement;
 export const STALE_MS = 5000;        // no tick for this long: the Director Sportif window is gone
@@ -65,6 +65,11 @@ export async function main() {
     const {shown: tiles, columns} = layout(cleanTiles(settings.tiles, new Set(byId.keys()), GRID_DEFAULT_TILES),
                                            {...settings, columns: Math.min(MAX_COLUMNS, settings.columns || 1)});
     setStyles(settings, columns);
+    // v0.79.1 (the user, 2026-12-05: "Make it expand to the full width of its window. The window will likely be on the order
+    // of 5-10 pixels by ~500"): a Grid holding only the Draft bar is a strip: the bar fills the window, no padding, the
+    // window never resized to fit, no waiting line (the bar grays); its name, if any, sits on the bar's left end
+    const barWindow = tiles.length === 1 && byId.get(tiles[0].field)?.graphic === 'draftbar';
+    doc.classList.toggle('bar-window', barWindow);
     const content = document.querySelector('#content');
     const status = document.querySelector('#status');
     const slots = tiles.map(tile => {
@@ -78,7 +83,8 @@ export async function main() {
             el.classList.add('graphic', `graphic-${field.graphic}`);
             const reading = el.querySelector('.reading');
             reading.replaceChildren();
-            drawing = field.graphic === 'level' ? new LevelDrawing(reading) : new PowerDrawing(reading);
+            drawing = field.graphic === 'level' ? new LevelDrawing(reading) : field.graphic === 'draftbar' ? new DraftBarDrawing(reading) :
+                new PowerDrawing(reading);
         }
         el.addEventListener('mouseenter', () => {
             try {
@@ -123,7 +129,7 @@ export async function main() {
     const layoutKey = () => fitKey(tiles, columns, Common.settingsStore.get('textScale'));
     const fitWindow = ({done = false, force = false} = {}) => {
         const store = Common.settingsStore;
-        if (store.get('fitWindow') === false || (!force && store.get('fittedFor') === layoutKey())) return;
+        if (barWindow || store.get('fitWindow') === false || (!force && store.get('fittedFor') === layoutKey())) return;
         fitter.fit({force});
         if (done) store.set('fittedFor', layoutKey());   // measured with data: this layout is fitted
     };

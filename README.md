@@ -36,7 +36,8 @@ Each shows a number, and a word under it when there's something to do ("back off
 - **Wheel gap**, **L/R**: to your wheel, the rider ahead giving you draft (in line, or a little to the side; the nearest when
   several give about the same). Wheel gap is wheel to wheel; below 0 your wheels overlap, and Zwift cuts your draft for it.
 - **Tuck**: the speed still needed for a supertuck; **Tuck drag**: your drag in the tuck against coasting.
-- **Surface**: the watts the road under you costs your tires beyond pavement (wood, dirt, cobbles…).
+- **Surface**: the watts the road under you costs your tires beyond pavement (wood, dirt, cobbles…). Some roads Zwift's map
+  calls dirt roll as pavement; the director learns those from your own power and remembers them between rides.
 - **FRC**: your reserve above FTP, from your power ("low", "empty").
 - **Position level** (a drawing, never spoken): where to go and how hard to pedal. You are the mark in the middle; steer
   to the dot, the best seat behind your wheel (wheel gap 3–4 m, in its line). Forward is up: dot up, move up; dot left,
@@ -46,6 +47,9 @@ Each shows a number, and a word under it when there's something to do ("back off
   wheel. It keeps its wheel for 3 s while that still gives half the best draft, so it doesn't jump with every wheel
   change. When the bunch is leaving you (a split, races only) the seat becomes the back of the bunch, so the dot jumps
   to the top. "Jump" starts at a share of your max power (settings, You tab: Jump over, 50%; never under your FTP).
+- **Draft bar** (a drawing): your net draft against the most you could get at your size and speed, as a bar filled from the
+  middle out. Lay it over Zwift's blue draft bar to see how much of Zwift's draft you really keep. Shown on a TT bike
+  too (a team time trial's draft).
 - **Power level** (a drawing): the same power on its own, as a tube: the dot up for more power, down for less, with
   the number under it.
 - **Director**: the one call to act on now. Plus a word slot per meter, and power, speed, draft, cadence, heart rate

@@ -15,7 +15,7 @@
 
 import {meterFields, KMH_PER_MPH} from './meter-fields.mjs';
 import {VOCAB, wordOf} from './ds-data.mjs';
-import {rangeLevel, shownNumber} from './tiles.mjs';
+import {rangeLevel, shownNumber, tileName} from './tiles.mjs';
 import {callWords} from './calls.mjs';
 import {levelFields} from './level-tiles.mjs';
 
@@ -213,7 +213,7 @@ export function slotView(field, slot, data) {
     } else if (value != null && field.level) {
         try { level = fget(field.level, x) || ''; } catch (e) { level = ''; }
     }
-    return {key: fget(field.shortName, x) || '', value: value == null ? '' : String(value), unit, word, level};
+    return {key: tileName(slot, fget(field.shortName, x) || ''), value: value == null ? '' : String(value), unit, word, level};
 }
 
 /* The window's title (v0.74.3; the user, 2026-11-29: OBS mixed up two Grids with the same title). Each Grid window keeps

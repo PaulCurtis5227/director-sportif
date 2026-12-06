@@ -104,8 +104,22 @@ export function cleanTiles(tiles, fieldIds, defaults = DEFAULT_TILES) {
                     note: t.note !== false,
                     // tiles saved before ranges existed get the meter's starting range; a cleared one stays off
                     warn: 'warn' in t ? numOrNull(t.warn) : rangeOf(t.field)[0],
-                    alarm: 'alarm' in t ? numOrNull(t.alarm) : rangeOf(t.field)[1]}));
+                    alarm: 'alarm' in t ? numOrNull(t.alarm) : rangeOf(t.field)[1],
+                    label: labelOf(t.label)}));
 }
+
+/*
+ * A tile's own name (v0.79.1; the user, 2026-12-05: "Make the text configurable"): null = the meter's own name, '' = no
+ * name (typed as "-"), else the text, one line, at most LABEL_MAX characters.
+ */
+export const LABEL_MAX = 40;
+export function labelOf(v) {
+    if (typeof v !== 'string') return null;
+    const t = v.replace(/\s+/g, ' ').trim().slice(0, LABEL_MAX);
+    return t === '-' ? '' : t;   // the editor saves an empty box as null (the meter's own)
+}
+/* the name shown: the tile's own, else the meter's */
+export const tileName = (tile, fallback) => (tile && typeof tile.label === 'string' ? tile.label : fallback);
 
 const nameOf = f => {
     for (const k of ['longName', 'shortName']) {

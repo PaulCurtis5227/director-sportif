@@ -87,14 +87,27 @@ export const ROAD_STYLE_FIXES = Object.freeze({6: Object.freeze({
     135: 'NORMAL',
     93: Object.freeze({defaultStyle: 'NORMAL', styles: Object.freeze([Object.freeze({start: 0.3, end: 0.62, style: 'DIRT'})])}),
     94: Object.freeze({defaultStyle: 'NORMAL', styles: Object.freeze([Object.freeze({start: 0.3, end: 0.6, style: 'DIRT'})])}),
+}),
+/*
+ * Makuri Islands (2026-12-04, Fine and Sandy + Castle to Castle; research/2026-12-04/sand-crr.mjs, dirt-survey.mjs: the
+ * energy balance's Crr, CdA anchored on the map's pavement): the map's COUNTRYDIRT rolls as pavement on road 129's first
+ * 29% (Crr 4.1–5.0 /1000) and from 90% (4.6–6.2), and on road 41 from 85% (4.1–4.8); dirt in road 129's middle (14–17)
+ * and on road 6 (16.5), left as the map has them. PACKEDSAND rolls as pavement too (4.2–5.4; 'sand' already does).
+ * over: sections laid on top of the map's own (later sections win), only where measured.
+ */
+13: Object.freeze({
+    129: Object.freeze({over: Object.freeze([Object.freeze({start: -1, end: 0.29, style: 'NORMAL'}),
+                                             Object.freeze({start: 0.9, end: 2, style: 'NORMAL'})])}),
+    41: Object.freeze({over: Object.freeze([Object.freeze({start: 0.85, end: 2, style: 'NORMAL'})])}),
 })});
 
 /* A road from Sauce with any fix above applied (a copy; the original is left alone). */
 export function fixRoad(courseId, road) {
     const fix = ROAD_STYLE_FIXES[courseId]?.[road?.id];
     if (!fix) return road;
-    return typeof fix === 'string' ? {...road, defaultStyle: fix, styles: []} :
-        {...road, defaultStyle: fix.defaultStyle, styles: fix.styles.map(x => ({...x}))};
+    if (typeof fix === 'string') return {...road, defaultStyle: fix, styles: []};
+    if (fix.over) return {...road, styles: [...(road.styles || []).map(x => ({...x})), ...fix.over.map(x => ({...x}))]};
+    return {...road, defaultStyle: fix.defaultStyle, styles: fix.styles.map(x => ({...x}))};
 }
 
 /* The style at road percent p: later sections override earlier ones (e.g. CITY −1..2 with cobbles on top). */
@@ -163,25 +176,49 @@ export function metersAt(road, p) {
     return cum[k] + (cum[k + 1] - cum[k]) * (i - k);
 }
 
+export const ROAD_RETRY_S = 30;   // a failed or empty course load is tried again after this
+
 export class RoadMap {
     /* fetchRoads(courseId) -> Promise<roads[]> (Common.rpc.getCourseRoads). */
     constructor(fetchRoads) {
         this.fetchRoads = fetchRoads;
         this.courses = new Map();   // courseId -> Map(roadId -> road) | 'loading' | 'failed'
+        this.failedAt = new Map();  // courseId -> when its load failed (tried again after ROAD_RETRY_S)
+        this.learned = null;        // surface-learn.mjs SurfaceLearn: stretches measured as pavement (set by the window)
+        this.tyre = 'road';         // your tyres, for what the learning counts as rough
     }
 
-    /* Load a course once (returns immediately; lookups answer null until it's there). */
-    ensure(courseId) {
-        if (!Number.isFinite(courseId) || this.courses.has(courseId) || !this.fetchRoads) {
+    /* The surface category at road percent p: the map's, unless your own riding measured that stretch as pavement. */
+    surfaceAt(courseId, road, p, m = null) {
+        const surface = styleCategory(styleAt(road, p));
+        if (!this.learned || surface === 'pavement') return surface;
+        return this.learned.surfaceAt(courseId, road.id, m ?? metersAt(road, p), surface, this.tyre) || surface;
+    }
+
+    /*
+     * Load a course (returns immediately; lookups answer null until it's there). A failed or empty load is tried again
+     * after ROAD_RETRY_S (v0.79.1; 2026-12-05, the user: New York, then Sands and Sequoias with no bend calls for the first
+     * lap and part of the second; the capture was lost. A world's map is fetched on arrival mid-session, and a failed or
+     * empty answer stood for the whole session: bends only from the riders' road (BendMap), learned over a lap.)
+     */
+    ensure(courseId, nowMs = Date.now()) {
+        if (!Number.isFinite(courseId) || !this.fetchRoads) {
+            return;
+        }
+        const c = this.courses.get(courseId);
+        if (c && !(c === 'failed' && nowMs - (this.failedAt.get(courseId) || 0) >= ROAD_RETRY_S * 1000)) {
             return;
         }
         this.courses.set(courseId, 'loading');
-        Promise.resolve(this.fetchRoads(courseId)).then(roads => {
-            this.courses.set(courseId, new Map((roads || []).map(r => [r.id, prepare(fixRoad(courseId, r))])));
-        }).catch(e => {
+        const failed = e => {
             console.warn('road map unavailable for course', courseId, e);
             this.courses.set(courseId, 'failed');
-        });
+            this.failedAt.set(courseId, Date.now());
+        };
+        Promise.resolve().then(() => this.fetchRoads(courseId)).then(roads => {
+            if (!Array.isArray(roads) || !roads.length) return failed('no roads');
+            this.courses.set(courseId, new Map(roads.map(r => [r.id, prepare(fixRoad(courseId, r))])));
+        }).catch(failed);
     }
 
     setRoads(courseId, roads) {
@@ -297,7 +334,7 @@ export class RoadMap {
             return null;
         }
         const style = styleAt(road, p);
-        return {style, surface: styleCategory(style)};
+        return {style, surface: this.surfaceAt(s.courseId, road, p), mapSurface: styleCategory(style), atM: metersAt(road, p)};
     }
 
     /*
@@ -336,8 +373,9 @@ export class RoadMap {
                     }
                     return run;
                 }
-                const style = styleAt(leg.road, percentAtMeters(leg.road, leg.fromM + dir * x));
-                const surface = styleCategory(style);
+                const m = leg.fromM + dir * x, lp = percentAtMeters(leg.road, m);
+                const style = styleAt(leg.road, lp);
+                const surface = this.surfaceAt(s.courseId, leg.road, lp, m);
                 if (skip) {   // still on the surface you're on: not news
                     if (surface === skip) continue;
                     skip = null;
@@ -411,7 +449,7 @@ export function remainingOnSurface(roadMap, s, maxM = 5000) {
     if (!road || p == null) {
         return null;
     }
-    const surface = styleCategory(styleAt(road, p));
+    const surface = roadMap.surfaceAt ? roadMap.surfaceAt(s.courseId, road, p) : styleCategory(styleAt(road, p));
     const here = metersAt(road, p);
     const totalM = metersAt(road, 1);
     const dir = s.reverse ? -1 : 1;
@@ -421,7 +459,9 @@ export function remainingOnSurface(roadMap, s, maxM = 5000) {
         if (m < 0 || m > totalM) {
             return {surface, leftM: d, endsWithRoad: true};
         }
-        if (styleCategory(styleAt(road, percentAtMeters(road, m))) !== surface) {
+        const sm = roadMap.surfaceAt ? roadMap.surfaceAt(s.courseId, road, percentAtMeters(road, m), m) :
+            styleCategory(styleAt(road, percentAtMeters(road, m)));
+        if (sm !== surface) {
             break;
         }
     }
@@ -489,8 +529,15 @@ export function profileAheadOnMap(roadMap, s, maxM, zToAlt, {route = null, stepM
     };
     let legs = roadMap.legs(s, road, p, route);
     let base = 0, last = null;
+    // the roads walked (v0.79.0, research: the DS records them with each bend call, for turns called the wrong way at
+    // junctions): {road, rev, fromM, toM, how: 'route' | 'road' (on along it) | 'riders' (most riders went: n)}
+    const via = [];
+    const out = x => ({...x, via});
     for (let hop = 0; hop < 12 && legs.length; hop++) {
         const leg = legs.shift();
+        const v1 = {road: leg.road.id, rev: leg.toM < leg.fromM, fromM: Math.round(leg.fromM), toM: Math.round(leg.toM),
+                    how: !offRoute ? 'route' : leg.n ? 'riders' : 'road', ...(leg.n ? {n: leg.n} : {})};
+        via.push(v1);
         const dir = leg.toM >= leg.fromM ? 1 : -1;
         let span = Math.abs(leg.toM - leg.fromM);
         let next = null, blind = false;
@@ -509,13 +556,14 @@ export function profileAheadOnMap(roadMap, s, maxM, zToAlt, {route = null, stepM
         }
         for (let x = 0; x <= span; x += stepM) {
             const d = base + x;
-            if (d > maxM) return {pts, open: false};
+            if (d > maxM) return out({pts, open: false});
             // xy: where the road is (world, cm), for the bends (bend-live.mjs bendsAlong, v0.73.0)
             if (!pts.length || d > pts.at(-1).d) pts.push({d, alt: zToAlt(zAtMeters(leg.road, leg.fromM + dir * x)), xy: xyAtMeters(leg.road, leg.fromM + dir * x)});
         }
         base += span;
         last = {...leg, toM: leg.fromM + dir * span};
-        if (blind) return {pts, open: true, fork: true};
+        v1.toM = Math.round(last.toM);
+        if (blind) return out({pts, open: true, fork: true});
         if (next) {
             legs = [next];
             continue;
@@ -528,7 +576,7 @@ export function profileAheadOnMap(roadMap, s, maxM, zToAlt, {route = null, stepM
         }
     }
     const rise = last ? roadMap.junctionRise(s.courseId, last.road, last.toM >= last.fromM, zToAlt) : null;
-    return {pts, open: rise == null || rise > JUNCTION_FLAT_M};
+    return out({pts, open: rise == null || rise > JUNCTION_FLAT_M});
 }
 
 /*

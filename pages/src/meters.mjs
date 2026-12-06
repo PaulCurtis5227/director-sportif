@@ -219,6 +219,8 @@
  * v0.76.1 (2026-12-02, model 1.1.0): road tyres on snow / ice roll as pavement (measured 2026-11-21; was Zwift Insider's 0.0055): the surface meter on ice ~18 W less at 60 km/h, the "ice" call kept; the model also holds the race supertuck's drag (CdA × 0.75, unused by the DS yet).
  * v0.77.1 (2026-12-03, the user after a free ride: "split messages were excessive", "a step left when already pinned left"): a split only in a race (a race event, or Practice race), and a hole or a drop only once it has lasted 5 s (meter-engine SPLIT_HOLD_S): that ride 36 "split" -> 0, races 14 -> 12 in 1.7 h with the 11-29 drop still called. The rails learned where riders ride (bend-live RoadRails, stretch then whole road, no longer clamped to blocking ROAD_M, which is not every road's range: Watopia 0 reverse, 7, 9, 81) for the step side and the Position level, whose seat stays on the road and never asks you further toward a rail you're within 0.3 m of (RAIL_NEAR_M): that ride, the dot past your rail 155 s -> 0, step calls toward it 6 -> 1.
  * v0.78.0 (2026-12-03, the user: "I had no idea what it wanted me to do", "Seems like a lot to convey go in this direction, pedal this hard", "the power value as a number underneath like the power level"): the Position level is one tile, where to go and how hard to pedal: the dot, its color, one ring lit on the seat, and the Power level's number under it (ds-data level diffW / word; level-tiles powerText). Gone: the outer ring, the danger line, the box square, the split tail, the edge arrows (the dot pins at the edge).
+ * v0.79.0 (2026-12-04, asked for "a blue line draft meter ... to overlay the Zwift blue bar"): the Draft bar Grid tile (level-tiles DraftBarDrawing; ds draftBar = meter-engine netDraftQ): net draft as a share of the most draft you can get at your size and speed (predictedCap), a sideways bar filled from the middle out; on a TT bike too (a TTT's draft). Bends (the user: "I will be in a left bend here the call for a right bend and the position meter want me to go right"): while you're still in a bend (the map's road at you, or Zwift's heading turning 6°/s+ over 2 s: meter-engine turningNow), the next bend the other way is not called and the level's seat doesn't move for it; a seat set for a bend ends in a bend the other way. Replay 12-03 / 12-04: bend calls while turning the other way 36 / 91 / 81 s -> 0 / 10 / 16; calls 10 / 20 / 12 -> 4 / 7 / 4. Surfaces (the user: "a lot of calls for dirt ... described as sand and that it had a rolling resistance of pavement"): Sauce's map style isn't Zwift's physics surface; Makuri road 129 / 41's measured paved "dirt" patched (road-map ROAD_STYLE_FIXES over), and engine/surface-learn.mjs learns it from your own power on every road (map-rough stretches measuring as pavement, kept in localStorage): replay from the raw map, one Fine and Sandy ride learned 75 stretches, none on real dirt. Feather: the countdown starts only once its target has held still 3 s and is within 30 s (meter-engine FEATHER_SETTLE_S / FEATHER_SAY_S; Fine and Sandy said 75 -> 115 -> 145 -> 80 as the target moved up the climb). Each bend call goes into the recording as an event bendCall: your road, heading, route, Zwift's turn choice and the roads the DS followed to the bend (road-map profileAheadOnMap via: route / road / riders), for the junction calls the replay can't reproduce.
+ * v0.79.1 (2026-12-05, the user: "the meter that was requested is pretty useless ... extended by the penalty box in red at both ends ... Make the text configurable. Make it expand to the full width of its window ... 5-10 pixels by ~500"): the Draft bar's whole length is Zwift's own draft (meter-engine draftQ; ds-data draftBar.gross), blue in the middle what you really get, red at both ends what the box takes; a Grid holding only the Draft bar is a strip (grid.css bar-window: edge to edge, never fitted, no waiting line); every tile has its own name (tiles.mjs labelOf / tileName: empty = the meter's, - = none; the settings' name box). A saved recording stays stored 7 days (checkpoint.mjs keepAsSaved / markSaved / purgeSaved; the user, 2026-12-05: a 90-minute capture with Sauce exited mid-record never reached Downloads, and a save deleted the stored copy the moment its download was handed over). A storing failure is said on screen (cpFailed: the button counted on with nothing crash-safe). A world's map that fails or comes back empty is fetched again every 30 s (road-map ROAD_RETRY_S; the same ride: New York, then Sands and Sequoias with no bend calls for a lap and more; replays load every map up front, so this is the one path they can't show).
  * v0.77.0 (2026-12-02, model 1.2.0): the draft by place, measured (2nd wheel, 3rd, deep, all places; the average second against each rider's own CdA): Position's best spot and savings follow it. Replayed 12-01 / 11-26 / 11-22: Position 1.8–2.7 W mean, episodes within ±9 a race ("good" a little more often); the best seat about 3–4 m Wheel gap (2.5–4.5 at 30 km/h).
  * v0.75.0 (PLAN §34; 2026-11-29 race, the user: "Followed it off the back and got dropped", "make it two separate calls, gap (as in my gap to my wheel), or split (the pack is breaking up)"): "split" (split-watch.mjs SplitWatch: the bunch drawing away over 30 s while you ride 0.5 W/kg+ under it, or a hole opening in a surge with the riders beyond faster and pushing more; also the hole in front of your wheel, GapWatch, and losing the group, DropWatch), said once per split (call type split, took your Gap opening choices); "gap" = your wheel gap past the seat and growing (WheelGapWatch); "group shattering" and the riders ahead riding away only show. While split: no "back off", "ease off", "drop back", "coast", the Power level's target the bunch (levels.mjs splitPower), the Position level's seat the back of the bunch (the dot snaps there, a tail up as long as they leave fast). The dot's color from the Power level (white hold, orange more / jump, blue ease; Okabe–Ito), square in the box, the seat's ring by brightness. No split after your jump or past the line.
  * v0.72.0 (2026-11-22, the user: "Add the anvil power up to ds"): the anvil you hold is called before a descent (powerup-cue.mjs anvilCue / AnvilPick, meter-engine ds.anvil, ds-data): "ANVIL in N" from ANVIL_CALL_S 60 s, "ANVIL now" at the start of the 15 s that drops the most (its kilos are a push: the energy of them dropping, docs/FINDINGS.md 2026-11-22), to the bottom of the descent or the next arch; a passed drop doesn't silence the next one (Jarvis comes in two); never "ANVIL at jump" (nothing on a flat finish). Replay 11-22: called on all 4 Jarvis descents, silent on the flat (the user fired 3 there and 2 still climbing). EM v0.77.0: blocking.mjs withPowerUp anvil as a push (mGrav).
@@ -227,6 +229,7 @@
 import * as Common from '/pages/src/common.mjs';
 import {MeterEngine} from './meter-engine.mjs';
 import {RoadMap} from './engine/road-map.mjs';
+import {SurfaceLearn} from './engine/surface-learn.mjs';
 import {riderModel, BIKES, DEFAULT_BIKE, WHEELS, DEFAULT_WHEELS} from './rider-model.mjs';
 import {setStyles, windowFitter, options} from './window-ui.mjs';
 import {Speaker} from './engine/speech.mjs';
@@ -240,7 +243,7 @@ import {RouteAhead, sauceRouteLoader} from './route-ahead.mjs';
 import {RaceCards, cardEntries, loadEntry, importCard, sauceRouteName} from './race-cards-live.mjs';
 import {SegmentCards} from './segment-live.mjs';
 import {CaptureRecorder} from './capture.mjs';
-import {Checkpoint, idbStore, leftovers, recoveredBlob, CHECKPOINT_S} from './engine/checkpoint.mjs';
+import {Checkpoint, idbStore, leftovers, recoveredBlob, markSaved, purgeSaved, CHECKPOINT_S} from './engine/checkpoint.mjs';
 import {SaveQueue, holdSaves} from './save-queue.mjs';
 import {AutoRecord, AUTO_LEAD_S, AUTO_TAIL_S, eventLapsOf} from './engine/auto-record.mjs';
 import {ObsClient} from './engine/obs-client.mjs';
@@ -259,7 +262,7 @@ import {JoinWatch, ServerClock, upcomingSignups, wordsBeforeNumber} from './join
 import {SwapCoach, goSOf} from './swap.mjs';
 import {DeckSwap, DECK_SWAP_KEY} from './deck-swap.mjs';
 
-export const DS_VERSION = '0.78.0';
+export const DS_VERSION = '0.79.1';
 const SEGMENT_TAIL_S = 15;   // a pass's recording runs this long past the line
 const RESULT_TRIES = 4, RESULT_WAIT_MS = 3000;   // your result: asked up to 4 times, 3 s apart, when the recording stops
 // Zwift's event types with race physics (Sauce src/stats.mjs eventRaceTypes)
@@ -277,6 +280,8 @@ export const OBS_STATUS_KEY = 'director-sportif-obs-status';
 const TITLE_BACK_KEY = 'director-sportif-obs-title-back';
 // the race index (YouTube chapters) of the video OBS is recording: kept across a window reopen mid-race
 const RACE_INDEX_KEY = 'director-sportif-race-index';
+// Road stretches your own riding measured (engine/surface-learn.mjs): plain localStorage, saved each minute
+const SURFACE_LEARN_KEY = 'director-sportif-surface-learn';
 
 /* A file to Downloads (Sauce's windows save downloads there). */
 function download(blob, name) {
@@ -599,6 +604,10 @@ export async function main() {
     requestAnimationFrame(fitWindow);
 
     const roadMap = new RoadMap(courseId => Common.rpc.getCourseRoads(courseId));
+    try { roadMap.learned = SurfaceLearn.fromJSON(JSON.parse(localStorage.getItem(SURFACE_LEARN_KEY) || 'null')); } catch (e) { roadMap.learned = new SurfaceLearn(); }
+    const saveSurfaces = () => { try { localStorage.setItem(SURFACE_LEARN_KEY, JSON.stringify(roadMap.learned)); } catch (e) { /* kept this session */ } };
+    setInterval(saveSurfaces, 60000);
+    addEventListener('beforeunload', saveSurfaces);
     const cardPlan = id => Common.settingsStore.get(cardPlanKey(id)) || {};
     // A segment card in a free ride (segment-live.mjs): a pass records itself and is marked in the recording
     let segRec = false, segStopAt = null;
@@ -757,7 +766,11 @@ export async function main() {
             const e = x && x.eventId != null ? await Common.rpc.getEvent(x.eventId).catch(() => null) : null;
             const startMs = x && (Number.isFinite(x.ts) ? x.ts : Date.parse(x.eventSubgroupStart));
             return {eventName: (e && e.name) || null, subgroup: (x && x.subgroupLabel) || null, eventType: (e && e.eventType) || null,
-                    startMs: Number.isFinite(startMs) ? startMs : null, laps: eventLapsOf(x), sauceOff: sauceOffTag(x)};
+                    startMs: Number.isFinite(startMs) ? startMs : null, laps: eventLapsOf(x), sauceOff: sauceOffTag(x),
+                    // how the event ends, for the report (caffecter): a timed group ride has no finish line (2026-12-05:
+                    // Vikings Valhalla, 60 minutes, ends where you are; the report put a "finish" at the route's end)
+                    durationS: x && x.durationInSeconds > 0 ? x.durationInSeconds : null,
+                    distanceM: x && x.distanceInMeters > 0 ? x.distanceInMeters : null};
         }).catch(e => {
             console.warn('event for the title', e);
             return null;
@@ -1144,8 +1157,16 @@ export async function main() {
         const title = `${rec ? 'Recording: press to stop and save it' : "Record this ride (capture format: others' positions and draft, everything about you)"} · ${how}${held}`;
         if (recBtn.title !== title) recBtn.title = title;
     };
+    let cpWarned = false;
+    const cpFailed = e => {
+        console.error('capture checkpoint', e);
+        if (cpWarned) return;
+        cpWarned = true;
+        keepNote.show('This recording is NOT crash-safe (storing it failed): press Record to stop and save it before you close Sauce.');
+    };
     const startRec = async ({rehearsing = false, meta = {}} = {}) => {
         if (rec) return;
+        cpWarned = false;
         rec = new CaptureRecorder({meta: {app: 'director-sportif', version: DS_VERSION, routeId, routeName, rehearsal: rehearsing || undefined, ...meta}});
         recSg = null;
         recRaced = false;
@@ -1156,7 +1177,9 @@ export async function main() {
         // kept on caffecter.com: the setting on and this copy linked; sent once it's been in an event (markSend below)
         sendRide = !rehearsing && Common.settingsStore.get('sendRaces') ? await sender.newRide().catch(() => null) : null;
         cp = new Checkpoint(storeFor(sendRide), {name: `ds-${rehearsing ? 'rehearsal' : 'capture'}-${stamp(rec.startedAt)}`, rec, release: true});
-        await cp.begin();
+        // v0.79.1 (2026-12-05: a 90-minute capture, Sauce exited mid-record, nothing to recover): a store that fails is
+        // said on screen, not only in the console; the recording goes on in memory, so Stop still saves it
+        await cp.begin().catch(e => cpFailed(e));
         // the video clocks as they stand (OBS already recording / streaming)
         for (const kind of ['record', 'stream']) {
             if (clock.starts[kind] != null) rec.video(Date.now(), {kind, event: 'start', startMs: clock.starts[kind]});
@@ -1171,7 +1194,7 @@ export async function main() {
             if (!rehearsing) obsSg = mySg;
             obsStartWithTitle({rehearsing}).catch(e => console.warn('OBS record', e));
         }
-        flushTimer = setInterval(() => cp && cp.flush().catch(e => console.warn('capture checkpoint', e)), CHECKPOINT_S * 1000);
+        flushTimer = setInterval(() => cp && cp.flush().catch(e => cpFailed(e)), CHECKPOINT_S * 1000);
         showRec();
     };
     const stopRec = async () => {
@@ -1200,7 +1223,7 @@ export async function main() {
         showRec();
         try {
             await c.flush();
-            saves.add({name: `${c.name}.ndjson.gz`, blob: () => c.blob(), done: () => c.discard()});
+            saves.add({name: `${c.name}.ndjson.gz`, blob: () => c.blob(), done: () => c.keepAsSaved()});   // kept 7 days (checkpoint.mjs)
         } catch (e) {
             console.error('capture save failed: kept for next time', e);   // left in the store: saved on the next open
         }
@@ -1256,9 +1279,9 @@ export async function main() {
         markBtn.classList.add('flash');
     });
     // a recording left by a crash or a closed window: saved now (no keyboard mid-ride: no question asked)
-    leftovers(store).then(async list => {
+    purgeSaved(store).catch(e => console.warn('capture purge', e)).then(() => leftovers(store)).then(async list => {
         for (const r of list) {
-            saves.add({name: `${r.name}-recovered.ndjson.gz`, blob: () => recoveredBlob(store, r.id), done: () => store.remove(r.id)});
+            saves.add({name: `${r.name}-recovered.ndjson.gz`, blob: () => recoveredBlob(store, r.id), done: () => markSaved(store, r.id)});
         }
         saveNow();
     }).catch(e => console.warn('capture leftovers', e));
@@ -1299,6 +1322,11 @@ export async function main() {
         const i = Array.isArray(list) ? list.findIndex(o => o && o.self) : -1;
         const mine = i >= 0 ? progressLeft.fill(list[i]) : null;
         const r = engine.update(mine && mine !== list[i] ? list.map((o, k) => (k === i ? mine : o)) : list);
+        // each bend call with the road the DS followed to it (v0.79.0, research: turns called the wrong way at junctions)
+        if (engine.bendNote) {
+            if (rec) rec.event(Date.now(), {bendCall: engine.bendNote});
+            engine.bendNote = null;
+        }
         if (!r) {
             return;
         }
@@ -1379,6 +1407,9 @@ export async function main() {
                 evInfo.ready.then(v => {
                     if (rec === into) into.event(Date.now(), {sg, name: (v && v.eventName) || null, subgroup: (v && v.subgroup) || null,
                                                               type: (v && v.eventType) || null, ...(keep ? {keep: true} : {}),
+                                                              ...(v && v.durationS ? {durationS: v.durationS} : {}),
+                                                              ...(v && v.distanceM ? {distanceM: v.distanceM} : {}),
+                                                              ...(v && v.laps ? {laps: v.laps} : {}),
                                                               ...(v && v.sauceOff ? {sauceOff: v.sauceOff} : {})});
                 });
             }

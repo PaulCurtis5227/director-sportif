@@ -66,11 +66,27 @@ export function idbStore(name = 'effm-checkpoints') {
             open.result.createObjectStore('rides', {keyPath: 'id'});
             open.result.createObjectStore('chunks');
         };
-        open.onsuccess = () => resolve(open.result);
+        open.onsuccess = () => {
+            // closed under us (the browser's storage reset, another Sauce taking over): open again next time
+            open.result.onclose = () => { dbp = null; };
+            resolve(open.result);
+        };
         open.onerror = () => reject(open.error);
+    }).catch(e => {
+        // v0.79.1 (2026-12-05: a 90-minute capture lost after Zwift / Sauce restarts): a failed open was kept for the
+        // window's life, so every store after it failed too; now the next store tries again
+        dbp = null;
+        throw e;
     }));
     const tx = async (stores, mode, fn) => {
-        const t = (await db()).transaction(stores, mode);
+        let d = await db(), t;
+        try {
+            t = d.transaction(stores, mode);
+        } catch (e) {   // closed since it was opened (InvalidStateError): open it again, once
+            dbp = null;
+            d = await db();
+            t = d.transaction(stores, mode);
+        }
         const out = await fn(t);
         await new Promise((resolve, reject) => {
             t.oncomplete = resolve;
@@ -160,11 +176,41 @@ export class Checkpoint {
         await this.busy;
         await this.store.remove(this.id);
     }
+
+    /* Saved (the download handed over): kept KEEP_SAVED_DAYS anyway (markSaved), not deleted. */
+    async keepAsSaved(nowMs = Date.now()) {
+        await this.busy?.catch(() => {});
+        await markSaved(this.store, this.id, nowMs);
+    }
+}
+
+/*
+ * A saved recording stays stored KEEP_SAVED_DAYS (2026-12-05: a 90-minute DS capture never reached Downloads and nothing
+ * was left to recover; the stored copy went the moment its download was handed over, and a page can't know whether the
+ * file landed). Marked savedAt: not offered or saved again as a leftover, deleted by purgeSaved once old.
+ */
+export const KEEP_SAVED_DAYS = 7;
+
+export async function markSaved(store, id, nowMs = Date.now()) {
+    const r = (await store.rides()).find(x => x.id === id);
+    if (r) await store.putRide({...r, savedAt: nowMs});
+}
+
+/* Saved recordings past keepDays: deleted. Returns how many. */
+export async function purgeSaved(store, nowMs = Date.now(), keepDays = KEEP_SAVED_DAYS) {
+    const old = (await store.rides()).filter(r => r.savedAt && nowMs - r.savedAt > keepDays * 86400_000);
+    for (const r of old) await store.remove(r.id);
+    return old.length;
+}
+
+/* The saved recordings still kept, newest first (to download one again). */
+export async function savedRides(store) {
+    return (await store.rides()).filter(r => r.savedAt).sort((a, b) => b.startedAt - a.startedAt);
 }
 
 /* Recordings left in the store (not the one being recorded now), newest first. */
 export async function leftovers(store, exceptId = null) {
-    const rs = (await store.rides()).filter(r => r.id !== exceptId);
+    const rs = (await store.rides()).filter(r => r.id !== exceptId && !r.savedAt);
     return rs.sort((a, b) => b.startedAt - a.startedAt);
 }
 

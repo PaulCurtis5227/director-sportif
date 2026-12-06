@@ -9,7 +9,7 @@
  */
 
 import * as Common from '/pages/src/common.mjs';
-import {SIZES, cleanTiles, moveTile, newTile} from './tiles.mjs';
+import {SIZES, cleanTiles, moveTile, newTile, labelOf, LABEL_MAX} from './tiles.mjs';
 
 const doc = document.documentElement;
 
@@ -93,6 +93,9 @@ function tileRow(t, i, n, groups) {
     row.innerHTML = `
         <select name="field" title="Meter">${fieldOptions(groups, t.field)}</select>
         <select name="size" title="Size">${options(SIZES, t.size)}</select>
+        <input type="text" name="label" class="tile-label" maxlength="${LABEL_MAX}" placeholder="name"
+               title="The name shown on the tile (empty = the meter's own; - = no name)"
+               value="${Common.sanitizeAttr(t.label === '' ? '-' : t.label ?? '')}"/>
         <label class="note" title="Show the meter's word under the value">
             <input type="checkbox" name="note"${t.note ? ' checked' : ''}/>word</label>
         <input type="number" name="warn" class="range warn" step="any" title="Turns yellow at (empty = the meter's own)"
@@ -132,6 +135,7 @@ export function initTileEditor(groups, {defaults, addDefault}) {
         if (ev.target.name === 'field') t.field = ev.target.value;
         if (ev.target.name === 'size') t.size = ev.target.value;
         if (ev.target.name === 'note') t.note = ev.target.checked;
+        if (ev.target.name === 'label') t.label = ev.target.value.trim() === '' ? null : labelOf(ev.target.value);
         if (ev.target.name === 'warn' || ev.target.name === 'alarm') {
             const v = ev.target.value.trim();
             t[ev.target.name] = v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
