@@ -561,7 +561,7 @@ html[data-theme="transparent-dark"] #content.control {
 }
 
 /* Bridge: on while you want to go across (bridge.mjs) */
-#content.control > button.bridge.on {
+#drawer button.bridge.on {
     background: #2a9d8f;
     color: #fff;
 }
@@ -570,7 +570,46 @@ html[data-theme="transparent-dark"] #content.control {
     display: none;
 }
 
-#content.control > button.mark.flash {
+/* ----- the hidden buttons (v0.82.0, PLAN §41): rows under the line while the mouse is over the window ----- */
+#drawer {
+    padding: 0 0.6em 0.4em;
+    font-size: calc(1rem * var(--text-scale, 1));
+    display: flex;
+    flex-direction: column;
+    gap: 0.3em;
+}
+
+#drawer[hidden], #drawer .row[hidden], #drawer button[hidden] {
+    display: none;
+}
+
+#drawer .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3em;
+}
+
+#drawer button {
+    font-size: 0.8em;
+    padding: 0.2em 0.6em;
+    cursor: pointer;
+}
+
+#drawer button.on {
+    background: #2a9d8f;
+    color: #fff;
+}
+
+#drawer button.mode {
+    font-weight: 700;
+}
+
+#drawer button.mode.on {
+    background: #e9c46a;
+    color: #000;
+}
+
+#drawer button.mark.flash {
     animation: ds-mark-flash 600ms;
 }
 
@@ -635,3 +674,42 @@ svg .hidden { display: none; }
 .lv-draft-fill { fill: #2f9bff; }
 .lv-draft-box { fill: #e8433a; }   /* v0.79.1: what the box takes, at both ends of Zwift's draft */
 svg.gray .lv-draft-track { fill: #ffffff06; stroke: #ffffff22; }
+
+/* the Experimental tab's phrase review (v0.81.0, PLAN §40 step 3) */
+.experimental .lang-review { padding: 0 0.5em 0.5em; }
+.experimental .lang-tools { display: flex; gap: 0.5em; align-items: center; flex-wrap: wrap; margin: 0.4em 0; }
+.experimental .lang-search { flex: 1; min-width: 10em; }
+.experimental .lang-count, .experimental .lang-export-status { opacity: 0.7; font-size: 0.9em; }
+.experimental .lang-list { display: grid; grid-template-columns: minmax(8em, 1fr) minmax(10em, 1.4fr) auto auto; gap: 0.25em 0.4em;
+                           align-items: center; max-height: 55vh; overflow-y: auto; }
+.experimental .lang-group { grid-column: 1 / -1; font-weight: bold; opacity: 0.8; margin-top: 0.5em; font-variant: all-small-caps; }
+.experimental .lang-en { font-size: 0.9em; opacity: 0.85; }
+.experimental .lang-en .lang-id { display: block; font-size: 0.75em; opacity: 0.6; }
+.experimental .lang-row input { width: 100%; box-sizing: border-box; }
+.experimental .lang-row.mine input { border-color: #3c9; }
+.experimental .lang-row.bad input { border-color: #e44; }
+.experimental .lang-note { grid-column: 2 / -1; font-size: 0.8em; color: #fb4; margin-top: -0.2em; }
+.experimental .lang-play, .experimental .lang-undo { padding: 0 0.4em; min-width: 2em; }
+
+/* Your marks (v0.84.0): the Experimental tab's list */
+.experimental .mark-list { display: flex; flex-direction: column; gap: 0.6em; margin: 0.4em 0; }
+.experimental .mark-row { border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; padding: 0.4em 0.5em; }
+.experimental .mark-row.old { border-color: #e9c46a; }
+.experimental .mark-head { font-weight: 600; margin-bottom: 0.3em; }
+.experimental .mark-row textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.experimental .mark-tools, .experimental .mark-list-tools { display: flex; gap: 0.4em; align-items: center; margin-top: 0.3em; }
+.experimental .mark-list-status { opacity: 0.8; font-size: 0.9em; }
+
+/* Your marks, opened from "N marks to send": what to do, and a moment's outline so the eye lands there (v0.85.0) */
+.experimental .mark-list-ask {
+    margin: 4px 0 8px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    background: rgba(255, 200, 60, 0.15);
+}
+.experimental .mark-list-box.attention {
+    outline: 2px solid #e8a33c;
+    outline-offset: 4px;
+    border-radius: 4px;
+    transition: outline-color 0.5s;
+}

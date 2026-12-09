@@ -23,6 +23,7 @@
  */
 import {SURFACES} from './model/surfaces.mjs';
 import {RHO, G} from './model/constants.mjs';
+import {heightOf} from './model/physics.mjs';
 
 export const LEARN_BIN_M = 25;       // stretches of road (m)
 export const LEARN_MIN_S = 6;        // measured seconds before a stretch is believed (pooled with its neighbors)
@@ -57,7 +58,7 @@ export class SurfaceLearn {
     /* Your state this tick; mapSurface: the map's surface where you are (road-map.mjs styleCategory), atM: m along the road. */
     update(s, {massKg, mapSurface, atM, tyre = 'road'} = {}) {
         const p = this.prev;
-        const now = s && Number.isFinite(s.worldTime) ? {wt: s.worldTime, v: (s.speed || 0) / 3.6, alt: s.altitude, power: s.power,
+        const now = s && Number.isFinite(s.worldTime) ? {wt: s.worldTime, v: (s.speed || 0) / 3.6, alt: heightOf(s), power: s.power,
                                                         road: `${s.courseId}|${s.roadId}`, clean: !s.draft && !s.activePowerUp} : null;
         this.prev = now;
         if (!now || !p || !(massKg > 0) || !Number.isFinite(atM) || !mapSurface) return;

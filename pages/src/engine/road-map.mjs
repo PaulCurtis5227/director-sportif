@@ -87,6 +87,18 @@ export const ROAD_STYLE_FIXES = Object.freeze({6: Object.freeze({
     135: 'NORMAL',
     93: Object.freeze({defaultStyle: 'NORMAL', styles: Object.freeze([Object.freeze({start: 0.3, end: 0.62, style: 'DIRT'})])}),
     94: Object.freeze({defaultStyle: 'NORMAL', styles: Object.freeze([Object.freeze({start: 0.3, end: 0.6, style: 'DIRT'})])}),
+    /*
+     * The new Watopia roads (2026-12-07; missing from the 2026-10-26 map export, what Sauce's live map says there is
+     * unknown): wooden bridges measured from 3 solo rides (11-04/05/06, research/2026-12-06/solo-seconds.mjs, 0.1% road
+     * percent, edges where the extra is half up), all at +0.0025 Crr = ZI wood; seen on the 12-06 Crit Cross video (the
+     * user: "a wooden bridge"). Road 194's sand (p 0.51–0.66, "no transition") rolls as pavement, left alone.
+     */
+    194: Object.freeze({over: Object.freeze([Object.freeze({start: 0.329, end: 0.506, style: 'WOODEN'})])}),
+    196: Object.freeze({over: Object.freeze([Object.freeze({start: 0.0455, end: 0.0615, style: 'WOODEN'}), Object.freeze({start: 0.107, end: 0.1225, style: 'WOODEN'}),
+                                             Object.freeze({start: 0.3675, end: 0.3845, style: 'WOODEN'}), Object.freeze({start: 0.492, end: 0.5085, style: 'WOODEN'})])}),
+    // road 201 (2026-12-07, research/2026-12-07/road-crr.mjs: 12 rides' solo seconds, CdA per ride from the dead-flat
+    // roads 200 / 216 / 202, 1% / 0.1% road percent): two stretches at +0.0025..+0.0030 (wood), ridden reverse only
+    201: Object.freeze({over: Object.freeze([Object.freeze({start: 0.12, end: 0.15, style: 'WOODEN'}), Object.freeze({start: 0.535, end: 0.57, style: 'WOODEN'})])}),
 }),
 /*
  * Makuri Islands (2026-12-04, Fine and Sandy + Castle to Castle; research/2026-12-04/sand-crr.mjs, dirt-survey.mjs: the

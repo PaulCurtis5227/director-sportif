@@ -34,6 +34,7 @@ import {leads} from './wheels.mjs';
 import {packSituation, packCostW, DEFAULT_RIDER} from './pack-cost.mjs';
 import {boxShare, BOX_FLOOR, BOX_WHEEL_TOP} from './pack-box.mjs';
 import {RHO, G, ROAD_CRR, BIKE_KG} from './model/constants.mjs';
+import {heightOf} from './model/physics.mjs';
 import {GAP_EDGES, PRIOR_SHARE, PRIOR_PENALTY, PRIOR_PENALTY_BOXED, REF_KMH, PENALTY_EXP, PLACE_SHARE_X, placeOf, DRAFT_MAX}
     from './model/draft.mjs';
 
@@ -225,7 +226,7 @@ export class GapCurve {
                 if (r.rr.length > 600) r.rr.shift();
             }
             const settling = guard.settling(o.athleteId, {wt: s.worldTime, x: s.x, y: s.y, v});
-            r.hist.push({wt: s.worldTime, v, p: s.power || 0, d: s.draft || 0, alt: s.altitude, grade: s.grade || 0,
+            r.hist.push({wt: s.worldTime, v, p: s.power || 0, d: s.draft || 0, alt: heightOf(s), grade: s.grade || 0,
                          pu: !!s.activePowerUp || settling, L: L ? {...L} : null});
             r.L = L || null;
             const cda = L && L.size >= 3 ? this.cdaOf(o.athleteId) : null;

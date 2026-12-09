@@ -86,7 +86,8 @@ test('passing, blocked, gap and tuck states from the engine\'s reading', () => {
     assert.equal(at({}).passing.value, 0, 'in a group, nobody closing: 0');
     assert.equal(at({blocked: true, blockedSide: 'left', blockedW: 50}).blocked.state, 'blocked-left');
     assert.equal(at({blockedW: 0}).blocked.state, 'clear');
-    assert.equal(at({blocked: true, blockedStep: 'left', blockedW: 50}).blocked.state, 'step-left');
+    assert.equal(at({blocked: true, blockedStep: 'left', blockedW: 50}).blocked.state, 'room');
+    assert.equal(at({blocked: true, blockedStep: 'left', blockedW: 50, holdingState: 'blocked'}).holding.state, 'room', 'v0.88.0: no step word on Holding either');
     assert.equal(at({blocked: true, blockedW: 50}).blocked.state, 'blocked', 'no room to step');
     assert.equal(at({blocked: true, blockedSide: 'right', blockedStep: 'left', blockedW: 50}).blocked.state, 'blocked-right', 'alongside wins');
     assert.equal(at({gapM: 3, noDraftWheel: true}).gap.state, 'no-draft');

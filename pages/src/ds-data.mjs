@@ -58,7 +58,7 @@ export const GAP_FAR_M = 6;
 export function gapLevel(wheelM, blockedState, positionState = null) {
     if (!Number.isFinite(wheelM)) return null;
     if (positionState === 'off-back') return 'alarm';   // off the back or dangling: the gap red (the user, 2026-11-09)
-    if (blockedState === 'blocked' || blockedState === 'step-left' || blockedState === 'step-right') return 'alarm';
+    if (blockedState === 'blocked') return 'alarm';   // v0.88.0: with room beside ('room') no longer red: nothing to do
     if (wheelM >= GAP_GOOD_M[0] && wheelM <= GAP_GOOD_M[1]) return 'good';
     if (wheelM < GAP_CLOSE_M || wheelM > GAP_FAR_M) return 'warn';
     return null;
@@ -95,6 +95,7 @@ export const VOCAB = {
         boxed: {word: 'drift back', help: 'Boxed in close to the wheel: drift to the back, where there is room.'},
         'close-up': {word: 'close up', help: 'Too far off the wheel: close up to the best gap.'},
         'off-back': {word: 'close up', help: 'You are 10 m or more behind the wheel ahead, out of its draft, or the last of your group with the wheel 4 m+ away at race speed: close up now, or you are off the back (spoken, a gap call; the Wheel gap turns red).'},
+        closing: {word: '', help: 'Off the wheel, but already closing on it: the Power level says hold or ease (v0.80.0). "Close up" comes back if it asks for more.'},
         'find-wheel': {word: 'find a wheel', help: 'Get on a wheel at the best gap.'},
         unsteady: {word: 'hold a wheel', help: 'Less draft than your gap should give: the wheel is moving about, or you are off its line. Hold one wheel, in line.'},
         'no-draft': {word: 'change wheel', help: 'This wheel gives no draft (a hand cycle or recumbent?): find another.'},
@@ -103,7 +104,8 @@ export const VOCAB = {
         ...COMMON,
         hold: {word: 'hold', help: 'You spend what keeping your place needs.'},
         easy: {word: 'easy', help: 'You push more than keeping your place needs: ease off.'},
-        blocked: {word: 'ease off', help: 'The extra watts go into the wheel in front: step out of its line, or ease off.'},
+        blocked: {word: 'ease off', help: 'The extra watts go into the wheel in front: ease off.'},
+        room: {word: '', help: 'The extra watts go into the wheel in front, with room beside: a few watts, nothing to say (v0.88.0).'},
         'moving-up': {word: 'moving up', help: 'Moving up through the group: the extra watts are the price of the move.'},
         drifting: {word: 'drifting', help: 'You spend less than keeping your place needs: you drift back.'},
     },
@@ -132,8 +134,9 @@ export const VOCAB = {
                  'in line, Zwift keeps back most of the draft it shows you (about 60 W at 40 km/h on the wheel). No room to move over here: ease off. Coming by 3+ km/h faster skips it.'},
         // v0.68.1: already moving out of the wheel's line toward the free side: nothing to say
         stepping: {word: '', help: "Moving out of the wheel's line already: keep going."},
-        'step-left': {word: 'step left', help: "Closing on the wheel's box: half a meter to the left, out of its line, and it costs nothing."},
-        'step-right': {word: 'step right', help: "Closing on the wheel's box: half a meter to the right, out of its line, and it costs nothing."},
+        // v0.88.0 (the user, 2026-12-07: "There are better ways to save .1% of watts"): with room beside, no word. "step
+        // left / right" saved ~4 W for 6 s a call (11-13), ~0.7 kJ a race, about 0.1% of its work
+        room: {word: '', help: "Closing on the wheel's box, with room beside: stepping out would save only a few watts, so nothing is said."},
         'blocked-left': {word: 'drop back', help: 'Stuck alongside a rider on your left: drop back, pass where there is room.'},
         'blocked-right': {word: 'drop back', help: 'Stuck alongside a rider on your right: drop back, pass where there is room.'},
     },
@@ -461,7 +464,7 @@ export function buildData({me, ds}, {now = Date.now()} = {}) {
     const pack = x => (draftless ? null : x);
 
     const blockedState = common || (!ds.blocked ? 'clear' : ds.blockedSide ? `blocked-${ds.blockedSide}` :
-        ds.blockedStep ? (ds.blockedStepping ? 'stepping' : `step-${ds.blockedStep}`) : 'blocked');
+        ds.blockedStep ? (ds.blockedStepping ? 'stepping' : 'room') : 'blocked');
     let passState = 'none';
     if (ds.passKind === 'attack') passState = ds.passAtWheel ? 'drop-back' : ds.passWide ? 'too-slow' : 'go-wide';
     else if (ds.passKind === 'defend') passState = DEFEND_STATE[ds.passWhere] || 'none';
@@ -493,8 +496,8 @@ export function buildData({me, ds}, {now = Date.now()} = {}) {
             // a split is said once you're out of it too: alone is exactly where it happens
             position: meter('position', pack(ds.positionW), (common === 'alone' && ['dropping', 'split'].includes(ds.positionState) && !ds.draftless ? null : common) || ds.positionState || 'none',
                             ds.split && ds.positionState === 'split' ? {split: {kind: ds.split.kind, startWt: ds.split.startWt, fresh: !!ds.split.fresh}} : {}),
-            holding: meter('holding', pack(ds.holdingW), common || ds.holdingState || 'warming',
-                           ds.holdingState === 'blocked' && ds.blockedStep ? {word: `step ${ds.blockedStep}`} : {}),   // the same words as Blocked
+            // as Blocked: pushing into the wheel with room beside = 'room', nothing to say (v0.88.0)
+            holding: meter('holding', pack(ds.holdingW), common || (ds.holdingState === 'blocked' && ds.blockedStep ? 'room' : ds.holdingState) || 'warming'),
             pack: meter('pack', pack(ds.packW), draftless ? common : ds.packState || common || 'none'),
             net: meter('net', pack(ds.netDraftW), draftless ? common : settling ? 'settling' : 'ok'),
             // v0.79.0: net draft as a share of the most you can get, 0..1 (the Draft bar tile: Zwift's blue bar, net); on a

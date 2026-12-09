@@ -22,15 +22,18 @@ test('v0.60.1 (2026-11-07): a wheel a little to the side is still your wheel, no
     const pick = w.update([me, rider(2, 3, 0.8), rider(3, 12, 0)], me);
     assert.equal(pick.id, 2);
     assert.ok(Math.abs(pick.gap - 3) < 0.01);
-    assert.equal(new WheelPick().update([me, rider(2, 3, 1.2), rider(3, 12, 0)], me).id, 2, '1.2 m aside at 3 m still beats 12 m in line');
+    // v0.80.0: the measured side fade (2026-11-21): 1.2 m aside keeps ~8% of their draft, less than the wheel 12 m up gives
+    assert.equal(new WheelPick().update([me, rider(2, 3, 1.2), rider(3, 12, 0)], me).id, 3, '1.2 m aside: out of their draft');
     assert.equal(new WheelPick().update([me, rider(2, 3, 2.1), rider(3, 12, 0)], me).id, 3, 'over 2 m aside: no draft from them');
 });
 
 test('the user, 2026-11-07: "if I am getting good draft from a wheel, I should see gap to that wheel"', () => {
-    const riders = [me, rider(2, 3, 1.4), rider(3, 7, 0)];
-    assert.equal(new WheelPick().update(riders, me, {q: 0.8}).id, 2, 'good draft: the near wheel 1.4 m over gives it');
-    assert.equal(new WheelPick().update(riders, me, {q: 0.1}).id, 3, 'little draft: the wheel in line 7 m up is the one to get on');
-    assert.equal(new WheelPick().update(riders, me).id, 3, 'draft unknown: as little draft');
+    // v0.80.0: the wheel giving the draft by the model; past 1.375 m aside a rider gives none (measured 2026-11-21)
+    const riders = [me, rider(2, 3, 0.6), rider(3, 7, 0)];
+    assert.equal(new WheelPick().update(riders, me, {q: 0.8}).id, 2, 'the near wheel 0.6 m over gives it');
+    const far = [me, rider(2, 3, 1.4), rider(3, 7, 0)];
+    assert.equal(new WheelPick().update(far, me, {q: 0.8}).id, 3, '1.4 m over gives none: the wheel in line 7 m up');
+    assert.equal(new WheelPick({model: false}).update(far, me, {q: 0.8}).id, 2, 'the old pick (v0.60.1) took the near one');
 });
 
 test('a rider alongside (wheels overlapping) is not a wheel unless right in line', () => {
@@ -104,5 +107,14 @@ test('v0.72.2 (2026-11-26, 1.3 mi at 33 mph): a rider passing 1.5 m aside is not
     const riders = [me, rider(2, 2.2, 1.5, 39), rider(3, 3.8, 0.05)];
     assert.equal(new WheelPick().update(riders, me, {q: 0.8}).id, 3, 'good draft');
     assert.equal(new WheelPick().update(riders, me).id, 3, 'draft unknown');
-    assert.equal(new WheelPick().update([me, rider(2, 2.2, 1.5, 39), rider(3, 7, 0)], me, {q: 0.8}).id, 2, 'the one in line 7 m up: v0.60.1 stands');
+    assert.equal(new WheelPick().update([me, rider(2, 2.2, 1.5, 39), rider(3, 7, 0)], me, {q: 0.8}).id, 3, 'v0.80.0: 1.5 m aside gives no draft, the one in line 7 m up does');
+});
+
+test('v0.80.0 (2026-12-06 Crit Cross, "picking the wrong wheel"): in a pack, the rider in line beats a nearer one 0.8 m aside', () => {
+    // the bunch: your line (3 at 5 m, more ahead of them) and a rider in the next lane 2.5 m ahead
+    const pack = [me, rider(2, 2.5, 0.77), rider(3, 5, 0.05), rider(4, 8, 0), rider(5, 11, 0.1), rider(6, 6, 0.9)];
+    const pick = new WheelPick().update(pack, me, {q: 0.85});
+    assert.equal(pick.id, 3);
+    assert.ok(Math.abs(pick.gap - 5) < 0.01);
+    assert.equal(new WheelPick({model: false}).update(pack, me, {q: 0.85}).id, 2, 'the old pick: the nearer one aside');
 });

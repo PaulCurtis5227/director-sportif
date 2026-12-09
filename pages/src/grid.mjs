@@ -16,6 +16,7 @@ import {gridGroups, slotView, GRID_DEFAULT_TILES, GRID_TITLE, gridTitle} from '.
 import {MAX_COLUMNS, cleanTiles, fieldCatalog, fitKey, layout} from './tiles.mjs';
 import {setStyles, windowFitter, tileEl, initTileEditor} from './window-ui.mjs';
 import {LevelDrawing, PowerDrawing, DraftBarDrawing} from './level-tiles.mjs';
+import {setLanguage, languageFrom, setOverrides, OVERRIDES_KEY} from './i18n.mjs';
 
 const doc = document.documentElement;
 export const STALE_MS = 5000;        // no tick for this long: the Director Sportif window is gone
@@ -56,6 +57,9 @@ const groupsFor = (settings, current) => gridGroups({sideUnit: settings.sideUnit
 export async function main() {
     Common.initInteractionListeners();
     applyDefaults();
+    // the language from the Director Sportif's Experimental tab (a global setting: a change reloads this window, below)
+    setLanguage(languageFrom(k => Common.settingsStore.get(k)));
+    setOverrides(Common.settingsStore.get(OVERRIDES_KEY));   // your own fixes (the Experimental tab's review list)
     const settings = Common.settingsStore.get();
     applyTitle(settings.windowName);
     let latest = null;

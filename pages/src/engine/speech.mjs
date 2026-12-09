@@ -121,25 +121,32 @@ export class Speaker {
      * The chime, then the words. Returns the text (spoken now or right after the chime), or null. chime / tones
      * override the configured chime for this call (a call type with its own sound, or one without a chime).
      */
-    utter(text, {chime = this.chime, tones = CHIME.tones} = {}) {
+    utter(text, {chime = this.chime, tones = CHIME.tones, lang = null} = {}) {
         if (!this.available) return null;
         const wait = chime && this.ding(tones) ? CHIME.speakAfterMs : 0;
         if (wait > 0) {
-            this.later(() => this.speakNow(text), wait);
+            this.later(() => this.speakNow(text, {lang}), wait);
             return text;
         }
-        return this.speakNow(text);
+        return this.speakNow(text, {lang});
     }
 
-    speakNow(text) {
+    /*
+     * lang (DS 0.81.0, PLAN §40): the words' language ('es'): a voice for it (the one picked, if it speaks it, else the
+     * first Windows offers for that language) and the utterance tagged with it. null = as before (the picked voice or
+     * Windows' default).
+     */
+    speakNow(text, {lang = null} = {}) {
         try {
             this.synth.cancel();
             const u = new this.Utterance(text);
             u.rate = this.rate;
-            if (this.voiceName && this.synth.getVoices) {
-                const v = this.synth.getVoices().find(x => x.name === this.voiceName);
-                if (v) u.voice = v;
-            }
+            const all = this.synth.getVoices ? this.synth.getVoices() : [];
+            const speaks = v => !lang || String(v.lang || '').toLowerCase().startsWith(String(lang).toLowerCase());
+            const picked = this.voiceName ? all.find(x => x.name === this.voiceName) : null;
+            const v = picked && speaks(picked) ? picked : lang ? all.find(speaks) : picked;
+            if (v) u.voice = v;
+            if (lang) u.lang = v && v.lang ? v.lang : lang;
             this.synth.speak(u);
             return text;
         } catch (e) {

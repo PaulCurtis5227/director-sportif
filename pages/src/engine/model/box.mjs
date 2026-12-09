@@ -61,3 +61,32 @@ export function boxShare(along, aside, shape = BOX_ALONG) {
    draft between BOX_FLOOR and BOX_WHEEL_TOP of air (v0.76.0: draft above the top gets through). */
 export const boxW = (draftW, airW, share = 1) => (Number.isFinite(draftW) && Number.isFinite(airW) && airW > 0 && share > 0 ?
     share * Math.max(0, Math.min(draftW, BOX_WHEEL_TOP * airW) - BOX_FLOOR * airW) : 0);
+
+/*
+ * The closing brake (model 1.3.0; docs/FINDINGS.md 2026-12-04 "the box vs a brake when closing" and 2026-12-06 "one
+ * brake, not two?"). On top of the box, closing slowly on a wheel in line slows you as a fixed deceleration (∝ m·v, not
+ * air drag: 16 / 23 / 21 W at 25–35 / 35–40 / 40–45 km/h while air went 126 -> 288 W). ONE effect: it shifts nearly
+ * every second (p50–p90 +0.02–0.03 m/s²) and the "hard brakes" (> 0.25 m/s²) are its tail, rising and vanishing with it
+ * over the same closing window; usually ~20 W, now and then several times that (research/2026-12-06/brake-one-effect.mjs:
+ * held at its median shift it predicts 0.84% hard seconds, seen 1.4–2.6%). The table is the MEAN, tail included.
+ * Measured with one rider in line (aside < 0.6 m) 1.25–3 m center to center, ~1 s steps, 28–45 km/h, against holding the
+ * same wheel (the box in both); elsewhere it is assumed to follow the box's footprint (boxShare). Not measured: packs
+ * (2+ riders near), power-ups.
+ */
+// [closing km/h (you − them), mean extra deceleration m/s²] (W ÷ ~900 W per m/s² at 35 km/h, ~85 kg + bike)
+export const CLOSING_BRAKE = [[0.2, 0], [0.4, 0.016], [0.75, 0.020], [1.25, 0.022], [1.75, 0.007], [2.25, 0]];
+
+/* The closing brake's mean deceleration (m/s²) at closingKmh (you minus them; + = closing). 0 outside 0.2–2.25 km/h. */
+export function closingBrakeDecel(closingKmh) {
+    const t = CLOSING_BRAKE;
+    if (!(closingKmh > t[0][0] && closingKmh < t.at(-1)[0])) return 0;
+    for (let i = 1; i < t.length; i++) {
+        const [k0, d0] = t[i - 1], [k1, d1] = t[i];
+        if (closingKmh <= k1) return d0 + (d1 - d0) * (closingKmh - k0) / (k1 - k0);
+    }
+    return 0;
+}
+
+/* The closing brake's cost (W) for massKg (rider + bike) at v (m/s), closing at closingKmh, share = the box share there. */
+export const closingBrakeW = (closingKmh, massKg, v, share = 1) => (Number.isFinite(massKg) && Number.isFinite(v) && v > 0 && share > 0 ?
+    share * closingBrakeDecel(closingKmh) * massKg * v : 0);

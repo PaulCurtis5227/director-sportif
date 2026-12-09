@@ -92,3 +92,20 @@ export function speedForPower({power, grade = 0, massKg, cda, crr = DEFAULTS.crr
     }
     return (lo + hi) / 2;
 }
+
+/*
+ * Zwift's altitude runs ahead of its speed and power (model 1.3.0, docs/FINDINGS.md 2026-12-06 "second by second alone on
+ * a TT bike"; research/2026-12-06/solo-seconds.mjs): a state's altitude is where the rider will be HEIGHT_LEAD_S later.
+ * Second by second energy balances use heightOf(state): your solo TT seconds ±11.0 -> ±9.5 W; four road-bike rides
+ * better at 0.25–0.4 s too. It was the "grade lag" (2026-10-03: −14 W when the grade rises within a second, +11 when it
+ * falls). Long windows hardly change (only their two ends move).
+ */
+export const HEIGHT_LEAD_S = 0.3;
+
+/* The height (m) that goes with a state's speed and power: altitude less HEIGHT_LEAD_S of climbing at its speed and grade.
+   s: a Sauce state ({altitude, speed km/h, grade}) or a sample ({altitude, v m/s, grade}). */
+export function heightOf(s) {
+    if (!s || !Number.isFinite(s.altitude)) return s ? s.altitude : undefined;
+    const v = Number.isFinite(s.v) ? s.v : (s.speed || 0) / 3.6;
+    return s.altitude - HEIGHT_LEAD_S * v * (Number.isFinite(s.grade) ? s.grade : 0);
+}

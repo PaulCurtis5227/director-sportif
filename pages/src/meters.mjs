@@ -220,10 +220,24 @@
  * v0.77.1 (2026-12-03, the user after a free ride: "split messages were excessive", "a step left when already pinned left"): a split only in a race (a race event, or Practice race), and a hole or a drop only once it has lasted 5 s (meter-engine SPLIT_HOLD_S): that ride 36 "split" -> 0, races 14 -> 12 in 1.7 h with the 11-29 drop still called. The rails learned where riders ride (bend-live RoadRails, stretch then whole road, no longer clamped to blocking ROAD_M, which is not every road's range: Watopia 0 reverse, 7, 9, 81) for the step side and the Position level, whose seat stays on the road and never asks you further toward a rail you're within 0.3 m of (RAIL_NEAR_M): that ride, the dot past your rail 155 s -> 0, step calls toward it 6 -> 1.
  * v0.78.0 (2026-12-03, the user: "I had no idea what it wanted me to do", "Seems like a lot to convey go in this direction, pedal this hard", "the power value as a number underneath like the power level"): the Position level is one tile, where to go and how hard to pedal: the dot, its color, one ring lit on the seat, and the Power level's number under it (ds-data level diffW / word; level-tiles powerText). Gone: the outer ring, the danger line, the box square, the split tail, the edge arrows (the dot pins at the edge).
  * v0.79.0 (2026-12-04, asked for "a blue line draft meter ... to overlay the Zwift blue bar"): the Draft bar Grid tile (level-tiles DraftBarDrawing; ds draftBar = meter-engine netDraftQ): net draft as a share of the most draft you can get at your size and speed (predictedCap), a sideways bar filled from the middle out; on a TT bike too (a TTT's draft). Bends (the user: "I will be in a left bend here the call for a right bend and the position meter want me to go right"): while you're still in a bend (the map's road at you, or Zwift's heading turning 6°/s+ over 2 s: meter-engine turningNow), the next bend the other way is not called and the level's seat doesn't move for it; a seat set for a bend ends in a bend the other way. Replay 12-03 / 12-04: bend calls while turning the other way 36 / 91 / 81 s -> 0 / 10 / 16; calls 10 / 20 / 12 -> 4 / 7 / 4. Surfaces (the user: "a lot of calls for dirt ... described as sand and that it had a rolling resistance of pavement"): Sauce's map style isn't Zwift's physics surface; Makuri road 129 / 41's measured paved "dirt" patched (road-map ROAD_STYLE_FIXES over), and engine/surface-learn.mjs learns it from your own power on every road (map-rough stretches measuring as pavement, kept in localStorage): replay from the raw map, one Fine and Sandy ride learned 75 stretches, none on real dirt. Feather: the countdown starts only once its target has held still 3 s and is within 30 s (meter-engine FEATHER_SETTLE_S / FEATHER_SAY_S; Fine and Sandy said 75 -> 115 -> 145 -> 80 as the target moved up the climb). Each bend call goes into the recording as an event bendCall: your road, heading, route, Zwift's turn choice and the roads the DS followed to the bend (road-map profileAheadOnMap via: route / road / riders), for the junction calls the replay can't reproduce.
+ * v0.80.0 (2026-12-06 Crit Cross, the user: "The wheel gap is really having trouble with picking the wrong wheel"; "the power
+ * meter would go to coast, then I would hear close up"): the wheel is the rider the model says gives you the most draft
+ * (wheel-pick.mjs: in-line draft by gap and place × the measured side fade, as the TTT simulator), not the nearest within
+ * 1.5 m aside; "close up" (off the back, dangling, Position's close-up) waits while the Power level says hold or less
+ * (meter-engine levelEases, state closing).
  * v0.79.1 (2026-12-05, the user: "the meter that was requested is pretty useless ... extended by the penalty box in red at both ends ... Make the text configurable. Make it expand to the full width of its window ... 5-10 pixels by ~500"): the Draft bar's whole length is Zwift's own draft (meter-engine draftQ; ds-data draftBar.gross), blue in the middle what you really get, red at both ends what the box takes; a Grid holding only the Draft bar is a strip (grid.css bar-window: edge to edge, never fitted, no waiting line); every tile has its own name (tiles.mjs labelOf / tileName: empty = the meter's, - = none; the settings' name box). A saved recording stays stored 7 days (checkpoint.mjs keepAsSaved / markSaved / purgeSaved; the user, 2026-12-05: a 90-minute capture with Sauce exited mid-record never reached Downloads, and a save deleted the stored copy the moment its download was handed over). A storing failure is said on screen (cpFailed: the button counted on with nothing crash-safe). A world's map that fails or comes back empty is fetched again every 30 s (road-map ROAD_RETRY_S; the same ride: New York, then Sands and Sequoias with no bend calls for a lap and more; replays load every map up front, so this is the one path they can't show).
  * v0.77.0 (2026-12-02, model 1.2.0): the draft by place, measured (2nd wheel, 3rd, deep, all places; the average second against each rider's own CdA): Position's best spot and savings follow it. Replayed 12-01 / 11-26 / 11-22: Position 1.8–2.7 W mean, episodes within ±9 a race ("good" a little more often); the best seat about 3–4 m Wheel gap (2.5–4.5 at 30 km/h).
  * v0.75.0 (PLAN §34; 2026-11-29 race, the user: "Followed it off the back and got dropped", "make it two separate calls, gap (as in my gap to my wheel), or split (the pack is breaking up)"): "split" (split-watch.mjs SplitWatch: the bunch drawing away over 30 s while you ride 0.5 W/kg+ under it, or a hole opening in a surge with the riders beyond faster and pushing more; also the hole in front of your wheel, GapWatch, and losing the group, DropWatch), said once per split (call type split, took your Gap opening choices); "gap" = your wheel gap past the seat and growing (WheelGapWatch); "group shattering" and the riders ahead riding away only show. While split: no "back off", "ease off", "drop back", "coast", the Power level's target the bunch (levels.mjs splitPower), the Position level's seat the back of the bunch (the dot snaps there, a tail up as long as they leave fast). The dot's color from the Power level (white hold, orange more / jump, blue ease; Okabe–Ito), square in the box, the seat's ring by brightness. No split after your jump or past the line.
  * v0.72.0 (2026-11-22, the user: "Add the anvil power up to ds"): the anvil you hold is called before a descent (powerup-cue.mjs anvilCue / AnvilPick, meter-engine ds.anvil, ds-data): "ANVIL in N" from ANVIL_CALL_S 60 s, "ANVIL now" at the start of the 15 s that drops the most (its kilos are a push: the energy of them dropping, docs/FINDINGS.md 2026-11-22), to the bottom of the descent or the next arch; a passed drop doesn't silence the next one (Jarvis comes in two); never "ANVIL at jump" (nothing on a flat finish). Replay 11-22: called on all 4 Jarvis descents, silent on the flat (the user fired 3 there and 2 still climbing). EM v0.77.0: blocking.mjs withPowerUp anvil as a push (mGrav).
+ * v0.81.0 (2026-12-07, PLAN §40 step 1; the user: "a new tab of settings called experimental. We can put spanish language enable in that tab"): the words in another language at the edges only (i18n.mjs: the phrase table, English the source and fallback; the engine, the data object, recordings and every rule keep English). The Grid's tile names (never a name you typed), its words, the All words line, the levels' jump / coast, this window's call line and the voice (callText, its seconds frame; spokenCall counts the words before the number in the language said; a voice for the language, engine/speech.mjs lang). An Experimental settings tab: a Language choice (English, Español, or your own language by name and code, started from English; global keys /directorSportifLanguage…, so the Grid follows), an invitation to help with a language, a note naming Windows' Spanish voice or how to add one, a sample. Drafts of every phrase in Spanish, French, German, Italian, Portuguese (Brazil), Dutch and Catalan (lang/<code>.mjs), for a racer to review in the same tab: the review list (edit, hear, undo, save the changes to a file; your fixes kept in /directorSportifPhrases and used at once; merged with scripts/lang-merge.mjs).
+ * v0.82.0 (2026-12-07, PLAN §41; the user: "these buttons only show when the mouse rolls over the DS window ... The DS window will just show the Text and the record button"): the hidden buttons (#drawer, shown while the mouse is over the window; the window grows to fit, then shrinks). The line keeps the call text and Record; Bridge and Swap (when on) move into the drawer; Mark becomes a row of named marks (Experimental tab "Mark buttons": wrong call, missed call, good call, bend starts, surface, other = the old 'weird'); "Intent buttons" (Experimental): the ride's mode (found from the event, press to correct it until the event changes), a plan (save energy, cover moves, ride at the front, make the group; kept in intentPlan) and an action (attack, recover, bridging, let them go; lit 30–120 s). intent.mjs; each change rec.event {intent}, and the state when a recording starts. Recorded only: the director doesn't act on them (the user: "First step of just recording is fine").
+ * v0.83.0 (2026-12-07, PLAN §41 step 2, first part; the user: "if you kept 30 seconds of data around just in case someone pressed the button we would get what we need"): the mark buffer (mark-dump.mjs): with Mark buttons on, the last 60 s of ticks are kept as values (capture.mjs snapshotOf), recording or not; a press saves a dump file ds-mark-<kind>-<time>.ndjson.gz (through the save queue: after the event when in one): the minute before, 15 s after, the mark, and the director's state in the header's meta.dump (version, settings without passwords / addresses / the link, the intent, the window's warnings and errors in that span). A capture file of its own, written fresh (its own random ids), so every reader opens it. Mark buttons work without recording now. Not sent anywhere yet (the note / send-later list and caffecter come next).
+ * v0.84.0 (2026-12-07, PLAN §41 step 2, part 2; the user: "test description, maybe with a send later option so that they can fill it in if they have no keyboard"): Your marks (mark-store.mjs MarkList, IndexedDB ds-marks shared by both windows): a press is kept at once (the minute before; a window closed in the next 15 s keeps that) and again complete; the settings window's Experimental tab lists them newest first (kind, time, km, speed, the call within 10 s), a note per mark kept as you type, Save file (the note into meta.dump.note, to Downloads, off the list) or Discard (click twice), all of them at once; 14 days kept, from 7 the list says when it goes. "N waiting" in the marks row opens the settings. Setting markSaveNow: v0.83.0's file at once, no list. Save file stands in for Send until caffecter takes them.
+ * v0.85.0 (2026-12-07, PLAN §41 step 2, part 3; the user: "Finish off the server side of the debug marks"): Send (setting markSend, Experimental tab "Send what happened to Caffecter", off until ticked, the consent text under it): Your marks gets Send / Send all; mark-store.mjs sendMark minimizes (ride-sender minimizeText), seals with the key from GET /api/mark/key and posts to caffecter /api/mark with a random install id (installId, localStorage; no account, no link), the site chosen by caffecterSite; off the list once kept, else it stays with the reason. markSaveNow with markSend = sent at once (kept on the list if it fails).
+ * v0.86.0 (2026-12-07, PLAN §41; the user: "We need to have a meter for intent. If those buttons are hidden I will just start rides and the state will be stale"): the Grid's Intent tile (grid-fields intentField, Words group; intent.mjs intentView / Intent.state): "Race · Save energy · Attack 42 s"; a plan picked over PLAN_STALE_H 4 h ago (setting intentPlanAt; unknown = stale) shows "?" in yellow; "off" while Intent buttons is off. ds data .intent.
+ * v0.87.0 (2026-12-07, PLAN §41; the user: "Ask at the start of each event"): the plan check (intent.mjs Intent.ask, call type intent "Plan check", chime + voice on): once per event, when its mode is known, "plan: save energy?" or "pick your plan" (unless picked in it already); in an event the plan is yours only once picked or confirmed there (pressing the lit plan confirms it, why 'confirm'); the Intent tile stays yellow until then (state.stale). Said at once like the swap's steps; recorded {intent: {why: 'ask'}}.
+ * v0.88.0 + EM v0.79.2 (2026-12-07; the user: "the bend calls were missing most of the time"): learned road rails narrower than RAIL_MIN_WIDTH_M 3.5 m are not the road's edges (bend-live RoadRails.edgesAt): with a few riders on a line the spread was 1.5–3 m, so you always sat "within 1.5 m of the inside" and 89 of 96 bends on the 12-07 ride said nothing (research/2026-12-07/bend-inside.mjs); replay bend calls 4 -> 13 (bend-replay.mjs). Also the step side and the Position level's seat, which read the same rails.
+ * v0.89.0 (2026-12-07; the user: "We are going to peel this onion one layer at a time until its gone"): Experimental "Record your own state at every update" (recordFast): your state from Sauce's 'states' event (up to 5 a second) as fast lines in the recording (capture.mjs fast / FAST_FIELDS, format capture-1.3), once per new worldTime: how often Zwift updates you, and the energy balance inside a second.
  */
 
 import * as Common from '/pages/src/common.mjs';
@@ -243,7 +257,7 @@ import {RouteAhead, sauceRouteLoader} from './route-ahead.mjs';
 import {RaceCards, cardEntries, loadEntry, importCard, sauceRouteName} from './race-cards-live.mjs';
 import {SegmentCards} from './segment-live.mjs';
 import {CaptureRecorder} from './capture.mjs';
-import {Checkpoint, idbStore, leftovers, recoveredBlob, markSaved, purgeSaved, CHECKPOINT_S} from './engine/checkpoint.mjs';
+import {Checkpoint, idbStore, leftovers, recoveredBlob, markSaved, purgeSaved, CHECKPOINT_S, gzip} from './engine/checkpoint.mjs';
 import {SaveQueue, holdSaves} from './save-queue.mjs';
 import {AutoRecord, AUTO_LEAD_S, AUTO_TAIL_S, eventLapsOf} from './engine/auto-record.mjs';
 import {ObsClient} from './engine/obs-client.mjs';
@@ -260,9 +274,14 @@ import {LinkFlow, readLink, writeLink, linkCheck, unlinkSelf, siteUrl, LINK_KEY}
 import {RideSender, idbSendStore, SEND_STATUS_KEY} from './ride-sender.mjs';
 import {JoinWatch, ServerClock, upcomingSignups, wordsBeforeNumber} from './join-watch.mjs';
 import {SwapCoach, goSOf} from './swap.mjs';
+import {setLanguage, languageFrom, translate, spoken, LANGUAGE_KEY, LANGUAGE_KEYS, ACCEPT_KEY, LANGS, OVERRIDES_KEY, setOverrides, PHRASES,
+        sampleOf, shippedText, phraseProblem, exportOverrides, tooLong} from './i18n.mjs';
 import {DeckSwap, DECK_SWAP_KEY} from './deck-swap.mjs';
+import {Intent, modeOf, MARKS, MODES, PLANS as INTENT_PLANS, ACTIONS} from './intent.mjs';
+import {MarkBuffer, dumpText, dumpName, safeSettings, logText, AFTER_S as MARK_AFTER_S, BEFORE_S as MARK_BEFORE_S} from './mark-dump.mjs';
+import {MarkList, idbMarkStore, MARKS_CHANGED_KEY, installId} from './mark-store.mjs';
 
-export const DS_VERSION = '0.79.1';
+export const DS_VERSION = '0.89.0';
 const SEGMENT_TAIL_S = 15;   // a pass's recording runs this long past the line
 const RESULT_TRIES = 4, RESULT_WAIT_MS = 3000;   // your result: asked up to 4 times, 3 s apart, when the recording stops
 // Zwift's event types with race physics (Sauce src/stats.mjs eventRaceTypes)
@@ -346,6 +365,11 @@ export const SETTING_DEFAULTS = {
     outcomeChime: true,        // a chime when step, block and ease off worked or failed (outcome.mjs; the word is colored either way)
     bridgeButton: false,       // a Bridge button in the window (you say you want to bridge; bridge.mjs)
     swapButton: false,         // a Swap button in the window: the coached bike swap, to practice (v0.70.0; swap.mjs)
+    markButtons: false,        // Experimental: a row of marks in the hidden buttons (v0.82.0, intent.mjs MARKS)
+    markSaveNow: false,        // a mark sent (markSend) or its file saved at once, not kept for a note (v0.84.0, mark-store.mjs)
+    markSend: false,           // Experimental: marks may be sent to caffecter (/api/mark, no account; v0.85.0, PLAN §41)
+    intentButtons: false,      // Experimental: the intent rows in the hidden buttons, recorded only (v0.82.0, intent.mjs)
+    recordFast: false,         // Experimental: your own state at every update Sauce sends ('states', up to 5 a second) into the recording (v0.89.0, capture.mjs fast)
     swapBike: '',              // the bike you swap to ('' = the meters keep the bike they have); traded with bike at "go"
     swapWheels: '',            // and its wheels ('' = the same wheels)
     swapGoS: 3,                // "go go go" this long after "swap now" (learn it from practice)
@@ -590,12 +614,14 @@ export async function main() {
     Common.initInteractionListeners();
     applyDefaults();
     const settings = Common.settingsStore.get();
+    setLanguage(languageFrom(k => Common.settingsStore.get(k)));   // the Experimental tab's language (v0.81.0, PLAN §40)
+    setOverrides(Common.settingsStore.get(OVERRIDES_KEY));         // and your own fixes to its phrases
     setStyles(settings, 1);
     const content = document.querySelector('#content');
     const el = {
         word: content.querySelector('.call-word'),
     };
-    const fitter = windowFitter(content, {extras: () => ['#bike-check', '#hr-check', '#gap-note'].map(x => document.querySelector(x))});
+    const fitter = windowFitter(content, {extras: () => ['#bike-check', '#hr-check', '#gap-note', '#drawer'].map(x => document.querySelector(x))});
     let fitCheckAt = 0;
     const fitWindow = () => {
         if (Common.settingsStore.get('fitWindow') !== false) fitter.fit();
@@ -650,6 +676,13 @@ export async function main() {
         const t = eventTypes.get(sg);
         return t && t !== 'pending' ? RACE_EVENT_TYPES.has(t) : null;
     };
+    // the ride's mode for the intent buttons (intent.mjs modeOf): from the same lookup
+    const modeFor = me => {
+        const sg = me && me.state && me.state.eventSubgroupId;
+        if (sg) raceFor(me);   // starts the lookup
+        return modeOf({inEvent: !!sg, eventType: sg ? eventTypes.get(sg) ?? 'pending' : null,
+                       practiceRace: !!Common.settingsStore.get('practiceRace')});
+    };
     const engine = new MeterEngine({
         raceFor,
         modelFor: me => riderModel({athlete: me.athlete, bike: settings.bike, wheels: settings.wheels,
@@ -701,6 +734,17 @@ export async function main() {
             showBridge();
         } else if (key === 'swapButton') {
             showSwap();
+        } else if (key === 'recordFast') {
+            fastWatch();
+        } else if (key === 'markButtons' || key === 'intentButtons') {
+            if (key === 'markButtons' && !Common.settingsStore.get('markButtons')) {
+                for (const d of markBuf.flush()) saveDump(d);   // what was collecting is saved; the buffer stops
+                markBuf.ticks = [];
+            }
+            drawer.build();
+        } else if ([...LANGUAGE_KEYS, OVERRIDES_KEY].includes(key)) {
+            setLanguage(languageFrom(k => Common.settingsStore.get(k)));   // your own language is added first,
+            setOverrides(Common.settingsStore.get(OVERRIDES_KEY));        // then its phrases
         }
     });
     const speaker = new Speaker();
@@ -1064,15 +1108,172 @@ export async function main() {
         } catch (e) { /* storage blocked: this window only */ }
     };
     const recBtn = content.querySelector('button.rec');
-    const markBtn = content.querySelector('button.mark');
+    /*
+     * The hidden buttons (v0.82.0, PLAN §41; the user: "these buttons only show when the mouse rolls over the DS
+     * window"): rows under the line, open while the mouse is over the window (it grows to fit, then shrinks back).
+     * Bridge and Swap (when on in settings), the marks and the intent rows (Experimental tab). Marks and intent go into
+     * the recording only.
+     */
+    const intent = new Intent({plan: Common.settingsStore.get('intentPlan'), planAt: Common.settingsStore.get('intentPlanAt')});
+    // the mark buffer (mark-dump.mjs, v0.83.0): the last minute kept while Mark buttons is on; a press saves a dump file
+    const markBuf = new MarkBuffer();
+    for (const level of ['warn', 'error']) {
+        const orig = console[level].bind(console);
+        console[level] = (...args) => {
+            try { markBuf.note(Date.now(), level, logText(args)); } catch (e) { /* never break the log */ }
+            orig(...args);
+        };
+    }
+    // where a dump goes (v0.84.0): kept for a note (mark-store.mjs, the settings window's list), or saved at once
+    const markList = new MarkList({store: idbMarkStore()});
+    markList.expire().catch(e => console.warn('marks expire', e));
+    const marksChanged = () => {
+        try { localStorage.setItem(MARKS_CHANGED_KEY, String(Date.now())); } catch (e) { /* the list refreshes on open */ }
+        showMarksWaiting();
+    };
+    const keepMark = d => markList.add(d).then(marksChanged).catch(e => console.error('mark not kept', e));
+    const saveDump = d => {
+        const s = Common.settingsStore;
+        if (s.get('markSaveNow') && s.get('markSend')) {   // sent at once; kept in Your marks if it doesn't go
+            markList.add(d).then(id => markList.send(id, {site: s.get('caffecterSite') || 'www', install: installId()}))
+                .then(r => { if (!r.ok) console.warn('mark not sent, kept in Your marks:', r.error); })
+                .catch(e => console.error('mark not sent', e)).finally(marksChanged);
+            return;
+        }
+        if (!s.get('markSaveNow')) {
+            keepMark(d);
+            return;
+        }
+        saves.add({name: `${dumpName(d)}.ndjson.gz`,
+                   blob: async () => new Blob([await gzip(dumpText(d))], {type: 'application/gzip'}),
+                   done: () => {}});
+        saveNow();
+    };
+    // "N waiting" in the marks row: opens the settings (Experimental tab: Your marks)
+    const showMarksWaiting = () => {
+        const b = document.querySelector('#drawer button.marks-waiting');
+        if (!b) return;
+        markList.list().then(l => {
+            b.hidden = !l.length;
+            b.textContent = `${l.length} mark${l.length > 1 ? 's' : ''} to send`;
+            b.title = `${l.length} mark${l.length > 1 ? 's' : ''} you pressed, waiting in the settings (Your marks): add a note if you like, then Send or Save file`;
+        }).catch(() => { b.hidden = true; });
+    };
+    window.addEventListener('storage', ev => { if (ev.key === MARKS_CHANGED_KEY) showMarksWaiting(); });
+    const drawerEl = document.querySelector('#drawer');
+    const flash = b => {
+        b.classList.remove('flash');
+        void b.offsetWidth;
+        b.classList.add('flash');
+    };
+    const intentNote = change => {
+        if (!change) return;
+        if (rec) rec.event(Date.now(), change);
+        drawer.showIntent();
+    };
+    const drawer = {
+        open: false,
+        build() {
+            const rows = drawerEl.querySelectorAll('.row');
+            const coach = drawerEl.querySelector('.row.coach');
+            coach.hidden = !coach.querySelector('button:not([hidden])');
+            const marksRow = drawerEl.querySelector('.row.marks');
+            marksRow.hidden = !Common.settingsStore.get('markButtons');
+            if (!marksRow.hidden && !marksRow.children.length) {
+                for (const [id, label, tip] of MARKS) {
+                    const b = document.createElement('button');
+                    b.className = 'mark';
+                    b.dataset.mark = id;
+                    b.textContent = label;
+                    b.title = `${tip}. Keeps the minute before and ${MARK_AFTER_S} s after for you to add a note later (settings, Experimental tab, Your marks), and marks the recording if there is one`;
+                    b.addEventListener('click', () => {
+                        const now = Date.now();
+                        if (rec) rec.mark(now, id);
+                        const d = markBuf.press(now, id, {version: DS_VERSION, settings: safeSettings(Common.settingsStore.get()),
+                                                         intent: Common.settingsStore.get('intentButtons') ? intent.record(now, 'mark').intent : null});
+                        if (!d) console.warn('mark: too many marks still collecting; this one kept only in the recording');
+                        // kept at once (the minute before), so a window closed in the next 15 s loses only the after
+                        else if (!Common.settingsStore.get('markSaveNow') || Common.settingsStore.get('markSend')) {
+                            keepMark({...d, log: markBuf.log.filter(x => x.t >= now - MARK_BEFORE_S * 1000)});
+                        }
+                        flash(b);
+                    });
+                    marksRow.append(b);
+                }
+                const w = document.createElement('button');
+                w.className = 'marks-waiting';
+                w.hidden = true;
+                // the settings window, opened on the Experimental tab (Sauce's tabs follow the URL hash: data-url-hash)
+                // and scrolled to Your marks (?marks); the gear link itself is put back as it was
+                w.addEventListener('click', () => {
+                    const a = document.querySelector('a.open-settings');
+                    if (!a) return;
+                    const href = a.getAttribute('href');
+                    a.setAttribute('href', `${href.split('#')[0]}&marks#experimental-tab`);
+                    try { a.click(); } finally { a.setAttribute('href', href); }
+                });
+                marksRow.append(w);
+                showMarksWaiting();
+            }
+            const intentRows = drawerEl.querySelectorAll('.row.intent');
+            const on = !!Common.settingsStore.get('intentButtons');
+            for (const r of intentRows) r.hidden = !on;
+            const [planRow, actionRow] = intentRows;
+            if (on && !planRow.children.length) {
+                const mode = document.createElement('button');
+                mode.className = 'mode';
+                mode.addEventListener('click', () => intentNote(intent.pressMode(Date.now())));
+                planRow.append(mode);
+                for (const [id, label, tip] of INTENT_PLANS) {
+                    const b = document.createElement('button');
+                    b.className = 'plan';
+                    b.dataset.plan = id;
+                    b.textContent = label;
+                    b.title = `My plan: ${tip}. Kept until you pick another; press again for none (recorded only). At an event's start, pressing the lit plan confirms it`;
+                    b.addEventListener('click', () => {
+                        intentNote(intent.pressPlan(id, Date.now()));
+                        Common.settingsStore.set('intentPlan', intent.plan);
+                        Common.settingsStore.set('intentPlanAt', intent.planAt);
+                    });
+                    planRow.append(b);
+                }
+                for (const [id, label, tip, s] of ACTIONS) {
+                    const b = document.createElement('button');
+                    b.className = 'action';
+                    b.dataset.action = id;
+                    b.textContent = label;
+                    b.title = `${tip}. Lit for ${s} s or until pressed again (recorded only)`;
+                    b.addEventListener('click', () => intentNote(intent.pressAction(id, Date.now())));
+                    actionRow.append(b);
+                }
+            }
+            drawer.showIntent();
+            drawerEl.hidden = !drawer.open || [...rows].every(r => r.hidden);
+            requestAnimationFrame(fitWindow);
+        },
+        showIntent() {
+            const mode = drawerEl.querySelector('button.mode');
+            if (mode) {
+                const name = (MODES.find(([id]) => id === intent.mode) || [null, '…'])[1];
+                mode.textContent = intent.modeSet ? `${name} (set)` : name;
+                mode.classList.toggle('on', !!intent.modeSet);
+                mode.title = `The kind of ride: ${intent.modeSet ? 'set by you, until the event changes' : 'found from the event'}. Press for the next one (recorded only)`;
+            }
+            for (const b of drawerEl.querySelectorAll('button.plan')) b.classList.toggle('on', b.dataset.plan === intent.plan);
+            for (const b of drawerEl.querySelectorAll('button.action')) b.classList.toggle('on', !!intent.action && b.dataset.action === intent.action.id);
+        },
+        recording() { /* marks work recording or not (v0.83.0: the mark buffer) */ },
+    };
+    document.documentElement.addEventListener('mouseenter', () => { drawer.open = true; drawer.build(); });
+    document.documentElement.addEventListener('mouseleave', () => { drawer.open = false; drawer.build(); });
     // Bridge (bridge.mjs): you tell the director you want to go across; it turns itself off once you're on (or cancelled)
-    const bridgeBtn = content.querySelector('button.bridge');
+    const bridgeBtn = document.querySelector('#drawer button.bridge');
     const showBridge = () => {
         const on = !!Common.settingsStore.get('bridgeButton');
         if (!on) engine.bridgeArmed = false;
         bridgeBtn.hidden = !on;
         bridgeBtn.classList.toggle('on', !!engine.bridgeArmed);
-        requestAnimationFrame(fitWindow);
+        drawer.build();
     };
     bridgeBtn.addEventListener('click', () => {
         engine.bridgeArmed = !engine.bridgeArmed;
@@ -1089,18 +1290,18 @@ export async function main() {
     // a join reminder's number reaches you this long after the call (join-watch.mjs): the same, plus the words before it
     const joinLeadS = word => {
         const how = delivery.join || {};
-        return how.voice ? (how.chime ? CHIME_WAIT_S : 0) + SPEECH_START_S + wordsBeforeNumber(word) * SPEECH_WORD_S + audioDelayS() :
+        return how.voice ? (how.chime ? CHIME_WAIT_S : 0) + SPEECH_START_S + wordsBeforeNumber(translate(word, {spoken: true}).text) * SPEECH_WORD_S + audioDelayS() :
             how.chime ? audioDelayS() : 0;
     };
     const swapCoach = new SwapCoach({goS: () => goSOf(Common.settingsStore.get('swapGoS')), leadS: swapLeadS});
     const deckSwap = new DeckSwap();   // your Stream Deck's "a swap happened" (deck-swap.mjs)
     let deckTradedN = null;            // the coached swap whose bike the Stream Deck already traded
-    const swapBtn = content.querySelector('button.swap');
+    const swapBtn = document.querySelector('#drawer button.swap');
     const showSwap = () => {
         const on = !!Common.settingsStore.get('swapButton');
         swapBtn.hidden = !on;
         swapBtn.classList.toggle('on', on && swapCoach.active);
-        requestAnimationFrame(fitWindow);
+        drawer.build();
     };
     // OBS records the swap when it's there (the user, 2026-11-20: "The button should start OBS if it is available"):
     // started by the press if it isn't recording already (no title card: a practice clip), stopped SWAP_OBS_TAIL_S
@@ -1150,7 +1351,7 @@ export async function main() {
         const b = recButton({recording: !!rec, startedAt: rec && rec.startedAt, saving, now: Date.now()});
         setText(recBtn, b.text);
         recBtn.classList.toggle('on', b.on);
-        markBtn.disabled = !rec;
+        drawer.recording(!!rec);
         const how = Common.settingsStore.get('recordAlways') ? `records all the time (${auto.why(!!rec, Date.now())})` :
             Common.settingsStore.get('autoRecordEvents') ? `records every event (${auto.why(!!rec, Date.now())})` : 'records when you press it';
         const held = saves.size ? ` · ${saves.size} file${saves.size > 1 ? 's' : ''} saved after the event` : '';
@@ -1168,6 +1369,7 @@ export async function main() {
         if (rec) return;
         cpWarned = false;
         rec = new CaptureRecorder({meta: {app: 'director-sportif', version: DS_VERSION, routeId, routeName, rehearsal: rehearsing || undefined, ...meta}});
+        if (Common.settingsStore.get('intentButtons')) rec.event(Date.now(), intent.record(Date.now(), 'start'));   // what you meant when it started
         recSg = null;
         recRaced = false;
         recEventMs = 0;
@@ -1271,13 +1473,6 @@ export async function main() {
         try { req = JSON.parse(ev.newValue) || {}; } catch (e) { /* a bad request: rehearse without a card */ }
         rehearse(req).catch(e => obsNote(`rehearsal failed: ${e.message || e}`));
     });
-    markBtn.addEventListener('click', () => {
-        if (!rec) return;
-        rec.mark(Date.now(), 'weird');
-        markBtn.classList.remove('flash');
-        void markBtn.offsetWidth;
-        markBtn.classList.add('flash');
-    });
     // a recording left by a crash or a closed window: saved now (no keyboard mid-ride: no question asked)
     purgeSaved(store).catch(e => console.warn('capture purge', e)).then(() => leftovers(store)).then(async list => {
         for (const r of list) {
@@ -1318,8 +1513,25 @@ export async function main() {
     // Sauce's distance to the finish missing (a route it has no length for): from Zwift's own progress (progress-left.mjs);
     // the recording keeps the list as Sauce gave it
     const progressLeft = new ProgressLeft();
+    // v0.89.0 (the user, 2026-12-07: "We are going to peel this onion one layer at a time"; docs/FINDINGS.md): Sauce's
+    // 'states' event carries every new state, up to 5 a second (sauce4zwift stats.mjs _emitStatesMinRefresh 200 ms); the
+    // recording otherwise keeps one a second (nearby). With Record your own state at every update on, yours (never another
+    // rider's) goes into the recording as fast lines, once per new worldTime: how often Zwift really updates you, and the
+    // energy balance inside a second. Subscribed only once the setting is on.
+    let selfId = null, fastOn = false;
+    const fastWatch = () => {
+        if (fastOn || !Common.settingsStore.get('recordFast')) return;
+        fastOn = true;
+        Common.subscribe('states', states => {
+            if (!rec || selfId == null || !Array.isArray(states) || !Common.settingsStore.get('recordFast')) return;
+            const s = states.find(x => x && x.athleteId === selfId);
+            if (s) rec.fast(Date.now(), s);
+        });
+    };
+    fastWatch();
     Common.subscribe('nearby', list => {
         const i = Array.isArray(list) ? list.findIndex(o => o && o.self) : -1;
+        if (i >= 0 && list[i].athleteId != null) selfId = list[i].athleteId;
         const mine = i >= 0 ? progressLeft.fill(list[i]) : null;
         const r = engine.update(mine && mine !== list[i] ? list.map((o, k) => (k === i ? mine : o)) : list);
         // each bend call with the road the DS followed to it (v0.79.0, research: turns called the wrong way at junctions)
@@ -1332,6 +1544,24 @@ export async function main() {
         }
         lastTick = Date.now();
         if (bridgeBtn.classList.contains('on') !== !!engine.bridgeArmed) showBridge();   // made it: the engine turned it off
+        if (Common.settingsStore.get('intentButtons')) {
+            intentNote(intent.event(r.me && r.me.state && r.me.state.eventSubgroupId || null, modeFor(r.me), lastTick));
+            // the plan check (v0.87.0; the user: "Ask at the start of each event"): said once per event, like the swap's
+            // steps (at once, the call type's own chime / voice)
+            const ask = intent.ask(lastTick);
+            if (ask) {
+                intentNote(ask.record);
+                const how = delivery.intent;
+                if (how && (how.chime || how.voice)) {
+                    const tones = how.chime ? (CALL_TYPES.find(t => t.id === 'intent') || {}).tones : null;
+                    const v = spoken(translate(ask.word, {spoken: true}).text, {translated: translate(ask.word).translated});
+                    if (how.voice) speaker.utter(v.text, {chime: !!tones, tones: tones || undefined, lang: v.lang});
+                    else speaker.ding(tones);
+                    speechGuard.lastAt = Date.now();
+                }
+            }
+            intentNote(intent.update(lastTick));
+        }
         bikeCheck.update(r.me);
         hrCheck.update(r.me, r.ds && r.ds.teamHr);
         const sgNow = r.me && r.me.state && r.me.state.eventSubgroupId;
@@ -1367,7 +1597,8 @@ export async function main() {
                 const how = delivery.swap;
                 if (sw.word && ['press', 'stopped', 'go'].includes(sw.step) && how && (how.chime || how.voice)) {
                     const tones = how.chime ? (CALL_TYPES.find(t => t.id === 'swap') || {}).tones : null;
-                    if (how.voice) speaker.utter(sw.word, {chime: !!tones, tones: tones || undefined});
+                    const v = spoken(translate(sw.word, {spoken: true}).text, {translated: translate(sw.word).translated});
+                    if (how.voice) speaker.utter(v.text, {chime: !!tones, tones: tones || undefined, lang: v.lang});
                     else speaker.ding(tones);
                     speechGuard.lastAt = Date.now();
                 }
@@ -1383,6 +1614,9 @@ export async function main() {
         data.call = engineCall(data, r.ds, data.self ? heard : null);
         // the recording: the list as Sauce gave it (capture.mjs keeps only what docs/CAPTURE.md says) + the call
         if (rec) rec.tick(lastTick, list, data.self ? data.call : null);
+        if (Common.settingsStore.get('markButtons')) {
+            for (const d of markBuf.tick(lastTick, list, data.self ? data.call : null)) saveDump(d);
+        }
         if (r.me.self) {
             lastMe = r.me;
             raceIndex.tick(lastTick, r.me, {card: raceCards.card, jumped: engine.sprintCoach.jumped});
@@ -1430,6 +1664,8 @@ export async function main() {
             obsRaceCheck(Number.isFinite(r.me.state.eventDistance) && r.me.state.eventDistance > 0);
             showObs();   // the countdown
         }
+        // the Intent tile (v0.86.0): what the hidden intent buttons hold now, so a stale plan shows
+        data.intent = Common.settingsStore.get('intentButtons') ? intent.state(Date.now()) : null;
         if (channel) {
             try {
                 channel.postMessage({type: 'tick', data});
@@ -1497,7 +1733,7 @@ export async function main() {
             if (c && c.id === 'swap') continue;   // said as each step comes (above)
             const sound = lane.offer(c, c ? delivery[c.id] : null);
             if (sound && sound.say) {
-                speaker.utter(sound.say, {chime: !!sound.tones, tones: sound.tones || undefined});
+                speaker.utter(sound.say, {chime: !!sound.tones, tones: sound.tones || undefined, lang: sound.lang || null});
             } else if (sound && sound.tones) {
                 speaker.ding(sound.tones);
             }
@@ -1629,6 +1865,370 @@ function renderDeliveryGrid() {
     el.innerHTML = deliveryGridHTML(Common.sanitize, Common.sanitizeAttr);
 }
 
+/*
+ * The Experimental tab (v0.81.0, PLAN §40): the Language choice (English, a shipped language, or your own: its name and
+ * code shown only then). Says which voice Windows has for it, or how to add one, speaks a sample, and shows the review
+ * list for any language but English. Words not translated stay English, said by an English voice.
+ */
+/*
+ * Your marks (v0.84.0, PLAN §41 step 2; mark-store.mjs): the marks waiting for a note, newest first. A note is kept as
+ * you type (no Save needed); Save file downloads the mark with the note in it and takes it off the list; Discard (a
+ * second click within 5 s) deletes it. The Director Sportif window adds marks; each window hears the other through
+ * localStorage MARKS_CHANGED_KEY.
+ */
+function initMarkList() {
+    const box = document.querySelector('.mark-list');
+    if (!box) return;
+    const status = document.querySelector('.mark-list-status');
+    const saveAll = document.querySelector('.marks-save-all'), discardAll = document.querySelector('.marks-discard-all');
+    const sendAll = document.querySelector('.marks-send-all');
+    const sending = () => !!Common.settingsStore.get('markSend');
+    const sendOpts = () => ({site: Common.settingsStore.get('caffecterSite') || 'www', install: installId()});
+    const sendOne = async id => {
+        const r = await list.send(id, sendOpts());
+        status.textContent = r.ok ? 'Sent: thank you' : `Not sent: ${r.error}${r.later ? ' (it stays here: try again later)' : ''}`;
+        return r;
+    };
+    const list = new MarkList({store: idbMarkStore()});
+    const ping = () => { try { localStorage.setItem(MARKS_CHANGED_KEY, String(Date.now())); } catch (e) { /* ok */ } };
+    const label = kind => (MARKS.find(([id]) => id === kind) || [null, kind])[1];
+    const when = at => new Date(at).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'});
+    const day = at => new Date(at).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+    const timers = new Map();
+    const confirmClick = (btn, text, fn) => {
+        let armed = 0;
+        const orig = btn.textContent;
+        btn.addEventListener('click', () => {
+            if (Date.now() - armed > 5000) {
+                armed = Date.now();
+                btn.textContent = text;
+                setTimeout(() => { if (Date.now() - armed >= 5000) btn.textContent = orig; }, 5100);
+                return;
+            }
+            armed = 0;
+            btn.textContent = orig;
+            fn();
+        });
+    };
+    const saveOne = async id => {
+        const f = await list.fileOf(id);
+        if (!f) return;
+        download(f.blob, f.name);
+        await list.remove(id);
+        status.textContent = `Saved ${f.name} to Downloads`;
+    };
+    let rendering = false, again = false;
+    const render = async () => {
+        if (rendering) { again = true; return; }
+        rendering = true;
+        try {
+            const items = await list.list();
+            if (box.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA' &&
+                items.length === box.querySelectorAll('.mark-row').length) return;   // typing: don't redraw under you
+            box.replaceChildren();
+            if (!items.length) {
+                const e = document.createElement('div');
+                e.className = 'hint';
+                e.textContent = Common.settingsStore.get('markButtons') ? 'No marks waiting.' :
+                    'No marks waiting. Switch on Mark buttons above to mark moments from the Director Sportif window (move the mouse over it).';
+                box.append(e);
+            }
+            for (const x of items) {
+                const row = document.createElement('div');
+                row.className = `mark-row${x.old ? ' old' : ''}`;
+                const head = document.createElement('div');
+                head.className = 'mark-head';
+                const bits = [label(x.kind), when(x.at)];
+                if (x.summary.km != null) bits.push(`km ${x.summary.km}`);
+                if (x.summary.speedKmh != null) bits.push(`${x.summary.speedKmh} km/h`);
+                if (x.summary.call) bits.push(`call: ${x.summary.call}`);
+                if (x.summary.ticks === 0) bits.push("no ride data (Zwift wasn't riding)");
+                else if (!x.complete) bits.push('cut short (the window closed)');
+                if (x.old) bits.push(`deleted ${day(x.deleteAt)}`);
+                head.textContent = bits.join(' · ');
+                const note = document.createElement('textarea');
+                note.rows = 2;
+                note.maxLength = 2000;
+                note.placeholder = 'What happened? (optional)';
+                note.value = x.note || '';
+                note.addEventListener('input', () => {
+                    clearTimeout(timers.get(x.id));
+                    timers.set(x.id, setTimeout(() => list.setNote(x.id, note.value).then(ping), 400));
+                });
+                const tools = document.createElement('div');
+                tools.className = 'mark-tools';
+                const save = document.createElement('button');
+                save.type = 'button';
+                save.textContent = 'Save file';
+                save.title = 'Save this mark to Downloads, your note inside, and take it off the list';
+                save.addEventListener('click', async () => {
+                    clearTimeout(timers.get(x.id));
+                    await list.setNote(x.id, note.value);
+                    await saveOne(x.id);
+                    ping();
+                    render();
+                });
+                const discard = document.createElement('button');
+                discard.type = 'button';
+                discard.textContent = 'Discard';
+                confirmClick(discard, 'Discard? Click again', async () => {
+                    await list.remove(x.id);
+                    ping();
+                    render();
+                });
+                const send = document.createElement('button');
+                send.type = 'button';
+                send.textContent = 'Send';
+                send.title = 'Send this mark to Caffecter, your note in it (your name, Zwift id and heart rate taken out first), and take it off the list';
+                send.hidden = !sending();
+                send.addEventListener('click', async () => {
+                    clearTimeout(timers.get(x.id));
+                    send.disabled = true;
+                    await list.setNote(x.id, note.value);
+                    await sendOne(x.id);
+                    ping();
+                    render();
+                });
+                tools.append(send, save, discard);
+                row.append(head, note, tools);
+                box.append(row);
+            }
+            saveAll.hidden = discardAll.hidden = items.length < 2;
+            if (sendAll) sendAll.hidden = items.length < 2 || !sending();
+        } finally {
+            rendering = false;
+            if (again) { again = false; render(); }
+        }
+    };
+    saveAll.addEventListener('click', async () => {
+        for (const x of await list.list()) await saveOne(x.id);
+        status.textContent = 'Saved them all to Downloads';
+        ping();
+        render();
+    });
+    if (sendAll) {
+        sendAll.addEventListener('click', async () => {
+            sendAll.disabled = true;
+            let sent = 0, failed = null;
+            for (const x of await list.list()) {
+                const r = await list.send(x.id, sendOpts());
+                if (r.ok) sent++;
+                else { failed = r; if (r.later) break; }
+            }
+            status.textContent = failed ? `Sent ${sent}; not sent: ${failed.error}` : `Sent ${sent}: thank you`;
+            sendAll.disabled = false;
+            ping();
+            render();
+        });
+    }
+    confirmClick(discardAll, 'Discard all? Click again', async () => {
+        for (const x of await list.list()) await list.remove(x.id);
+        ping();
+        render();
+    });
+    window.addEventListener('storage', ev => { if (ev.key === MARKS_CHANGED_KEY) render(); });
+    Common.settingsStore.addEventListener('set', ev => { if (ev.data.key === 'markButtons' || ev.data.key === 'markSend') render(); });
+    render();
+}
+
+function initExperimental() {
+    const note = document.querySelector('.lang-voice-note');
+    const btn = document.querySelector('button.lang-try');
+    if (!note) return;
+    const synth = globalThis.speechSynthesis;
+    const store = Common.settingsStore;
+    const review = initPhraseReview();
+    const show = () => {
+        const lang = languageFrom(k => store.get(k));
+        const custom = store.get(LANGUAGE_KEY) === 'custom';
+        for (const el of document.querySelectorAll('.lang-custom')) el.hidden = !custom;
+        const L = LANGS[lang];
+        const voices = synth && synth.getVoices && lang !== 'en' ?
+            synth.getVoices().filter(v => String(v.lang || '').toLowerCase().startsWith(L.voice.split('-')[0])) : [];
+        const chosen = store.get(LANGUAGE_KEY);
+        note.textContent = chosen && chosen !== 'en' && store.get(ACCEPT_KEY) !== true ? 'Tick "I understand and accept" above to switch it on.' :
+            custom && lang === 'en' ? 'Give your language its code (two letters, e.g. ca) to start.' :
+            lang === 'en' ? '' : voices.length ? `${L.label} voice: ${voices[0].name}${voices.length > 1 ? ` (and ${voices.length - 1} more)` : ''}.` :
+            `Windows has no voice for ${L.label} (${L.voice}): the words would be read by an English one. Add one in Windows Settings → Time & language → Speech → Add voices, then restart Sauce.`;
+        if (btn) btn.hidden = lang === 'en' || !voices.length;
+        review.setLang(lang);
+    };
+    show();
+    if (synth && synth.addEventListener) synth.addEventListener('voiceschanged', show);
+    store.addEventListener('set', ev => { if (LANGUAGE_KEYS.includes(ev.data.key)) show(); });
+    if (btn) {
+        btn.addEventListener('click', () => {
+            const lang = languageFrom(k => store.get(k));
+            const s = new Speaker();
+            if (lang === 'es') {
+                s.utter('Sube ahora, tres a cinco kilómetros por hora más rápido. Subida en sesenta segundos.', {lang: LANGS.es.voice});
+                return;
+            }
+            // your own language: a call you translated, else its name
+            const x = ['c.move-up', 'w.close-up', 'c.climb'].map(id => sampleOf(id, lang)).find(x => x && x.say.lang);
+            s.utter(x ? x.say.text : LANGS[lang].label, {lang: LANGS[lang].voice});
+        });
+    }
+}
+
+/*
+ * The phrase review (v0.81.0, PLAN §40 step 3; the user, 2026-12-07: "make a guess at the grid labels and everything
+ * else and use the update mechanism for him to review/fix"): every phrase, the English, your text (the shipped one until
+ * you change it), ▶ to hear it as a call says it, ↺ to go back to the shipped one. A change is kept in the global key
+ * OVERRIDES_KEY at once (the Grid and the Director Sportif window use it); one that drops a {slot} is shown, not kept.
+ * "Save my changes to a file": the changes as JSON, sent to us and merged with scripts/lang-merge.mjs.
+ */
+function initPhraseReview() {
+    let lang = 'en';
+    const list = document.querySelector('.lang-list');
+    const box = document.querySelector('.lang-review'), title = document.querySelector('.lang-review-title');
+    if (!list) return {setLang() {}};
+    const filter = document.querySelector('.lang-filter'), search = document.querySelector('.lang-search');
+    const count = document.querySelector('.lang-count'), status = document.querySelector('.lang-export-status');
+    const store = Common.settingsStore;
+    const mine = () => ({...((store.get(OVERRIDES_KEY) || {})[lang] || {})});
+    const save = m => {
+        const all = {...(store.get(OVERRIDES_KEY) || {}), [lang]: m};
+        if (!Object.keys(m).length) delete all[lang];
+        store.set(OVERRIDES_KEY, all);
+        setOverrides(all);
+    };
+    setOverrides(store.get(OVERRIDES_KEY));
+    const speaker = new Speaker();
+    const GROUPS = [['tile.', 'Tile names'], ['w.', 'Meter words'], ['surface.', 'Surfaces'], ['note.', 'Tile notes'],
+                    ['c.', 'Calls'], ['side.', 'Left / right'], ['frame.', 'Seconds in a call'], ['say.', 'Units, said out']];
+    const groupOf = id => GROUPS.find(([p]) => id.startsWith(p)) || ['', 'Other'];
+    const render = () => {
+        const m = mine(), long = new Set(tooLong(PHRASES, lang).map(x => x.id));
+        const q = (search.value || '').trim().toLowerCase();
+        const shown = PHRASES.filter(e => {
+            const f = filter.value;
+            if (f === 'tile' && !e.id.startsWith('tile.')) return false;
+            if (f === 'said' && e.id.startsWith('tile.')) return false;
+            if (f === 'mine' && !m[e.id]) return false;
+            if (f === 'long' && !long.has(e.id)) return false;
+            const text = m[e.id] ?? shippedText(e.id, lang) ?? '';
+            return !q || e.en.toLowerCase().includes(q) || text.toLowerCase().includes(q);
+        });
+        count.textContent = `${shown.length} of ${PHRASES.length}${Object.keys(m).length ? ` · ${Object.keys(m).length} changed` : ''}`;
+        list.replaceChildren();
+        let group = null;
+        for (const e of shown) {
+            const g = groupOf(e.id)[1];
+            if (g !== group) {
+                group = g;
+                const h = document.createElement('div');
+                h.className = 'lang-group';
+                h.textContent = g;
+                list.append(h);
+            }
+            const row = document.createElement('div');
+            row.className = 'lang-row' + (m[e.id] ? ' mine' : '');
+            row.style.display = 'contents';
+            const en = document.createElement('div');
+            en.className = 'lang-en';
+            en.textContent = e.en;
+            const idEl = document.createElement('span');
+            idEl.className = 'lang-id';
+            idEl.textContent = e.id;
+            en.append(idEl);
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = m[e.id] ?? shippedText(e.id, lang) ?? '';
+            input.placeholder = 'not translated: English';
+            const play = document.createElement('button');
+            play.type = 'button';
+            play.className = 'lang-play';
+            play.title = 'Hear it as a call says it';
+            play.textContent = '▶';
+            const undo = document.createElement('button');
+            undo.type = 'button';
+            undo.className = 'lang-undo';
+            undo.title = 'Back to the shipped text';
+            undo.textContent = '↺';
+            undo.disabled = !m[e.id];
+            const note = document.createElement('div');
+            note.className = 'lang-note';
+            const showNote = text => {
+                const bad = text ? phraseProblem(e.id, text) : null;
+                row.classList.toggle('bad', !!bad);
+                const isLong = !bad && long.has(e.id);
+                note.textContent = bad ? `Not used: ${bad}` : isLong ? 'Long to say: a countdown with it may come late' : '';
+                note.hidden = !note.textContent;
+                return bad;
+            };
+            showNote(input.value);
+            let timer = null;
+            input.addEventListener('input', () => {
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    const text = input.value.trim(), now = mine();
+                    if (showNote(text)) return;
+                    if (!text || text === shippedText(e.id, lang)) delete now[e.id];
+                    else now[e.id] = text;
+                    save(now);
+                    row.classList.toggle('mine', !!now[e.id]);
+                    undo.disabled = !now[e.id];
+                }, 400);
+            });
+            play.addEventListener('click', () => {
+                const s = sampleOf(e.id, lang);
+                if (s && s.say.text) speaker.utter(s.say.text, {chime: false, lang: s.say.lang});
+            });
+            undo.addEventListener('click', () => {
+                const now = mine();
+                delete now[e.id];
+                save(now);
+                render();
+            });
+            row.append(en, input, play, undo, note);
+            list.append(row);
+        }
+    };
+    filter.addEventListener('change', render);
+    search.addEventListener('input', render);
+    const setLang = l => {
+        if (box) box.hidden = l === 'en';
+        if (title) title.textContent = LANGS[l]?.custom ? `Translate into ${LANGS[l].label}` : `Review the ${LANGS[l]?.label || ''}`;
+        setOverrides(store.get(OVERRIDES_KEY));   // your own language is in LANGS by now: its phrases count
+        if (l === lang) return;
+        lang = l;
+        if (l !== 'en') render();
+    };
+    document.querySelector('.lang-export')?.addEventListener('click', () => {
+        const out = exportOverrides(lang, {dsVersion: DS_VERSION});
+        if (!out.changes.length) {
+            status.textContent = 'No changes yet.';
+            return;
+        }
+        const blob = new Blob([JSON.stringify(out, null, 2)], {type: 'application/json'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `director-sportif-${lang}-${out.at.slice(0, 10)}.json`;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        status.textContent = `Saved ${out.changes.length} change${out.changes.length === 1 ? '' : 's'} to ${a.download} (your Downloads folder). Send it to us.`;
+    });
+    // undo all: a second click within 5 s (no dialogs in Sauce's windows)
+    const undoAll = document.querySelector('.lang-undo-all');
+    let armedAt = 0;
+    undoAll?.addEventListener('click', () => {
+        if (Date.now() - armedAt > 5000) {
+            armedAt = Date.now();
+            undoAll.textContent = 'Click again to undo all';
+            setTimeout(() => { undoAll.textContent = 'Undo all my changes'; }, 5000);
+            return;
+        }
+        armedAt = 0;
+        undoAll.textContent = 'Undo all my changes';
+        save({});
+        render();
+    });
+    return {setLang};
+}
+
 export async function settingsMain() {
     Common.initInteractionListeners();
     applyDefaults();
@@ -1639,10 +2239,28 @@ export async function settingsMain() {
     document.querySelector('select[name="swapBike"]').innerHTML = '<option value="">Don\'t change the bike</option>' + options(BIKES, null);
     document.querySelector('select[name="swapWheels"]').innerHTML = '<option value="">Same wheels</option>' + options(WHEELS, null);
     // one small form per tab (Sauce's own settings window does the same); each binds its fields to the settings
-    for (const id of ['you', 'calls', 'record', 'obs', 'look']) {
+    for (const id of ['you', 'calls', 'record', 'obs', 'look', 'experimental']) {
         await Common.initSettingsForm(`form#${id}`)();
     }
     initRaceCardEditor().catch(e => console.warn('race card editor', e));
+    initExperimental();
+    initMarkList();
+    // opened from "N waiting" (?marks): straight to Your marks, with what to do there (the user, 2026-12-07: "I had no
+    // clue what was wanted of me"); waits for Sauce to show the Experimental tab (hidden, it can't scroll)
+    if (new URLSearchParams(location.search).has('marks')) {
+        const box = document.querySelector('.mark-list-box');
+        const ask = document.querySelector('.mark-list-ask');
+        if (ask) ask.hidden = false;
+        let tries = 0;
+        const go = () => {
+            if (!box) return;
+            if (!box.offsetParent && tries++ < 40) return setTimeout(go, 50);
+            box.scrollIntoView({block: 'start'});
+            box.classList.add('attention');
+            setTimeout(() => box.classList.remove('attention'), 4000);
+        };
+        go();
+    }
     // Rehearse (OBS tab): asks the Director Sportif window (which holds the OBS link) to run one; its answer comes back
     const rehBtn = document.querySelector('button.obs-rehearse');
     const rehStatus = document.querySelector('.obs-rehearse-status');

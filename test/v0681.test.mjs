@@ -18,7 +18,7 @@ const me = () => ({athleteId: 1, self: true, state: {athleteId: 1, worldTime: 10
 test('already moving toward the free side: "stepping", no "step left" (v0.68.1)', () => {
     const at = ds => buildData({me: me(), ds: {groupSize: 4, ...ds}}).meters;
     assert.equal(at({blocked: true, blockedStep: 'left', blockedStepping: true, blockedW: 50}).blocked.state, 'stepping');
-    assert.equal(at({blocked: true, blockedStep: 'left', blockedStepping: false, blockedW: 50}).blocked.state, 'step-left');
+    assert.equal(at({blocked: true, blockedStep: 'left', blockedStepping: false, blockedW: 50}).blocked.state, 'room');
     const call = dsCall({meters: {blocked: {state: 'stepping'}, passing: {state: 'none'}, position: {state: 'good'}}});
     assert.ok(!call || call.id !== 'step', 'nothing to say while you step');
 });

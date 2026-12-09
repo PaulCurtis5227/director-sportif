@@ -439,6 +439,11 @@ export function bendsAlong(pts, {minM = 0} = {}) {
 export const RAIL_BIN = 1500;      // roadCompletion units (of 1e6 = the whole road) per stretch
 export const RAIL_MIN_N = 30;      // positions in a stretch before its edges are trusted
 export const RAIL_ROAD_MIN_N = 100;   // positions on a road (one direction) before its edges stand in for a stretch's
+// DS v0.88.0 (2026-12-07; the user: "the bend calls were missing most of the time"): the farthest anyone rode is only as
+// wide as the road the riders used. With a few riders on a line the learned rails were 1.5–3 m (median 2.3; Zwift's
+// roads ~4 m, ROAD_M), so you always sat "within 1.5 m of the inside" and 89 of 96 bends said nothing
+// (research/2026-12-07/bend-inside.mjs). Rails narrower than this are not the road's edges.
+export const RAIL_MIN_WIDTH_M = 3.5;
 
 export class RoadRails {
     constructor() {
@@ -470,14 +475,16 @@ export class RoadRails {
         }
     }
 
-    /* [lo, hi] (roadPosition, m) where you are: the farthest anyone rode on this stretch, else on this road, else ROAD_M
-       when you're inside it; null when not known. */
+    /* [lo, hi] (roadPosition, m) where you are: the farthest anyone rode on this stretch, else on this road (each only
+       once RAIL_MIN_WIDTH_M wide: narrower is where the riders rode, not the road), else ROAD_M when you're inside it;
+       null when not known. */
     edgesAt(s) {
         if (!s || !Number.isFinite(s.roadCompletion)) return null;
+        const wide = x => x.hi - x.lo >= RAIL_MIN_WIDTH_M;
         const b = this.bins.get(RoadRails.key(s));
-        if (b && b.n >= RAIL_MIN_N) return [b.lo, b.hi];
+        if (b && b.n >= RAIL_MIN_N && wide(b)) return [b.lo, b.hi];
         const r = this.roads.get(RoadRails.roadKey(s));
-        if (r && r.n >= RAIL_ROAD_MIN_N) return [r.lo, r.hi];
+        if (r && r.n >= RAIL_ROAD_MIN_N && wide(r)) return [r.lo, r.hi];
         const [lo, hi] = s.reverse ? ROAD_M.reverse : ROAD_M.forward, pos = s.roadPosition / UNIT_PER_M;
         return pos >= lo && pos <= hi ? [lo, hi] : null;
     }

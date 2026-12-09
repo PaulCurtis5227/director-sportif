@@ -44,7 +44,7 @@ nothing about any other rider).
 NDJSON, gzipped. Line 1 is a header:
 
 ```json
-{"__capture": 1, "format": "capture-1.2", "createdAt": <ms>, "fields": ["worldTime", "roadId", ...], "meta": {...}}
+{"__capture": 1, "format": "capture-1.3", "createdAt": <ms>, "fields": ["worldTime", "roadId", ...], "fastFields": [...], "meta": {...}}
 ```
 
 Then one line per tick:
@@ -56,10 +56,13 @@ Then one line per tick:
 `values` follow the header's `fields`; a value that didn't change since that rider's last row is `null`, and trailing
 unchanged values are left off. `b` (weight and height) only on the tick a rider is first seen, or when it changes. `readCapture(text)` in `capture.mjs` puts them back. Marks are `{"t", "mark"}` lines,
 video clocks `{"t", "video": {kind, event, startMs}}`, your event `{"t", "event": {sg, name, subgroup, type}}` and
-your result `{"t", "event": {sg, place, finishers, started, timeMs}}`.
+your result `{"t", "event": {sg, place, finishers, started, timeMs}}`. With the Experimental "Record your own state at
+every update" on, `{"t", "f": [values]}` lines (`fastFields` order: your own speed, power, altitude, distance, grade,
+road, draft and power-up at every new state Sauce sends, up to 5 a second; never another rider's, no heart rate or
+cadence). Readers that walk the ticks skip them (they have no `r`); `readCapture` returns them as `fast`.
 
-`format` is `capture-1` before v0.56.0, `capture-1.1` from it (other riders' power and body added) and `capture-1.2` from
-v0.59.0 (their map position, x / y: about a third more bytes); readers go by
+`format` is `capture-1` before v0.56.0, `capture-1.1` from it (other riders' power and body added) `capture-1.2` from
+v0.59.0 (their map position, x / y: about a third more bytes) and `capture-1.3` from v0.89.0 (fast lines may follow); readers go by
 `fields`, so every reader reads both.
 
 At about 3.5–6 MB an hour (gzipped), a two-hour race is ~10 MB.

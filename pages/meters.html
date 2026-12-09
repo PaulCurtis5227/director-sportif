@@ -56,13 +56,20 @@
             <!-- one line: the text, then the buttons (v0.45.1, the user: "one line, text field, button, button"). In the
                  pen the text cycles through the event, the card, OBS and the bike (panel.mjs); the lines below feed it -->
             <button class="rec" title="Record this ride (capture format: others' positions, draft and power under random ids, everything about you)">Record</button>
-            <button class="mark" title="Mark this moment: something worth a look later" disabled>Mark</button>
-            <button class="bridge" hidden title="I want to bridge to the riders up the road: the director says when and where it costs the least FRC, then the watts to hold. Press again to cancel">Bridge</button>
-            <button class="swap" hidden title="Bike swap: the director says coast to a stop, swap now (press your own swap key), then go go go, and switches its bike to your swap bike. Press again to cancel">Swap</button>
             <div class="sources" hidden>
                 <div class="obs-state" hidden></div>
                 <div class="hint">open "Director Sportif — Grid" for the meters; keep this window open: it runs them</div>
             </div>
+        </div>
+        <!-- the hidden buttons (v0.82.0, PLAN §41): shown only while the mouse is over the window (meters.mjs drawer) -->
+        <div id="drawer" hidden>
+            <div class="row coach" hidden>
+                <button class="bridge" hidden title="I want to bridge to the riders up the road: the director says when and where it costs the least FRC, then the watts to hold. Press again to cancel">Bridge</button>
+                <button class="swap" hidden title="Bike swap: the director says coast to a stop, swap now (press your own swap key), then go go go, and switches its bike to your swap bike. Press again to cancel">Swap</button>
+            </div>
+            <div class="row marks" hidden></div>
+            <div class="row intent plans" hidden></div>
+            <div class="row intent actions" hidden></div>
         </div>
     </body>
 </html>

@@ -18,6 +18,8 @@ import {VOCAB, wordOf} from './ds-data.mjs';
 import {rangeLevel, shownNumber, tileName} from './tiles.mjs';
 import {callWords} from './calls.mjs';
 import {levelFields} from './level-tiles.mjs';
+import {tr, trName, localNumber} from './i18n.mjs';
+import {intentView} from './intent.mjs';
 
 /* Field id -> the meter in the data object it reads (for the meter's own level). */
 export const METER_OF = {
@@ -40,7 +42,7 @@ function wordFields() {
         tooltip: `What ${NAMES[k]} says to do, big (the same word as under its number, and the voice).`,
         format: x => {
             const e = x && x.dsData && x.dsData.meters ? x.dsData.meters[k] : null;
-            return e ? wordOf(k, e.state) || null : null;
+            return e ? tr(wordOf(k, e.state)) || null : null;
         },
         suffix: '',
         meter: k,
@@ -55,7 +57,7 @@ function wordFields() {
  * "hold a wheel" went too (v0.54.0): in 49% of any 10 s in a group, so it buried the rest (research/2026-11-01/intent-gate.mjs).
  */
 export const ADVICE = {
-    blocked: ['blocked', 'blocked-left', 'blocked-right', 'step-left', 'step-right'],
+    blocked: ['blocked', 'blocked-left', 'blocked-right'],
     passing: ['too-slow', 'go-wide', 'drop-back', 'rider-left', 'rider-right'],
     position: ['split', 'gapping', 'dropping', 'off-back', 'too-close', 'boxed', 'close-up', 'find-wheel', 'no-draft', 'sit-in'],
     holding: ['easy', 'blocked'],
@@ -93,7 +95,7 @@ export function allWords(data, hold = null) {
     for (const [k, states] of Object.entries(quietMeters ? {} : ADVICE)) {
         const e = data.meters?.[k];
         const w = e && states.includes(e.state) ? e.word || wordOf(k, e.state) : '';   // e.word: a word with a number
-        if (w) all.push({src: k, word: w, way: wayOf(w), level: e.level || ''});
+        if (w) all.push({src: k, word: w, shown: tr(w), way: wayOf(w), level: e.level || ''});   // shown: in your language
     }
     const way = all.find(x => x.way)?.way || 0;
     const said = all.filter(x => x.way !== -way || !way);
@@ -117,7 +119,8 @@ export function allWords(data, hold = null) {
     const words = [];
     let level = '';
     for (const x of shown) {
-        if (!words.includes(x.word)) words.push(x.word);
+        const w = x.shown ?? x.word;
+        if (!words.includes(w)) words.push(w);
         if (x.level === 'alarm' || (x.level === 'warn' && !level)) level = x.level;
     }
     return {text: words.length ? words.join(' · ') : null, level};
@@ -140,6 +143,22 @@ function allWordsField() {
         isWord: true,
         wrap: true,
         level: x => get(x && x.dsData).level,
+    };
+}
+
+/* The Intent tile (v0.86.0): the hidden intent buttons' state, so it's seen before it goes stale. */
+function intentField() {
+    const view = x => intentView(x && x.dsData ? x.dsData.intent : null);
+    return {
+        id: 'ds-intent',
+        shortName: 'Intent',
+        longName: 'Intent',
+        tooltip: `What the intent buttons say you're doing: the kind of ride, your plan, and an action while lit. "off" when Intent buttons is off (settings, Experimental). A plan with "?" (yellow) was picked over 4 hours ago: is it still yours? Change it with the buttons under the Director Sportif's line (move the mouse over its window).`,
+        format: x => view(x).text,
+        suffix: '',
+        isWord: true,
+        wrap: true,
+        level: x => view(x).level,
     };
 }
 
@@ -168,7 +187,7 @@ export function gridGroups(opts = {}) {
     const meters = meterFields(opts).map(f => ({...f, meter: METER_OF[f.id] || null}));
     return [
         {title: 'Director Sportif', fields: [...meters, ...levelFields()]},
-        {title: 'Words', fields: [allWordsField(), ...wordFields()]},
+        {title: 'Words', fields: [allWordsField(), ...wordFields(), intentField()]},
         {title: 'Basics', fields: basicFields(opts)},
     ];
 }
@@ -213,7 +232,9 @@ export function slotView(field, slot, data) {
     } else if (value != null && field.level) {
         try { level = fget(field.level, x) || ''; } catch (e) { level = ''; }
     }
-    return {key: tileName(slot, fget(field.shortName, x) || ''), value: value == null ? '' : String(value), unit, word, level};
+    // in your language (v0.81.0): the meter's name (never a name you typed for the tile), its word, a number's decimal comma
+    const shownValue = value == null ? '' : field.isWord ? String(value) : localNumber(value);
+    return {key: tileName(slot, trName(fget(field.shortName, x) || '')), value: shownValue, unit, word: tr(word), level};
 }
 
 /* The window's title (v0.74.3; the user, 2026-11-29: OBS mixed up two Grids with the same title). Each Grid window keeps

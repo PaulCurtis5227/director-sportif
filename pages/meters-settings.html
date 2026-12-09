@@ -41,6 +41,7 @@
                 <div class="title tab" data-url-hash="record-tab" data-id="record">Record</div>
                 <div class="title tab" data-url-hash="obs-tab" data-id="obs">OBS</div>
                 <div class="title tab" data-url-hash="look-tab" data-id="look">Look</div>
+                <div class="title tab" data-url-hash="experimental-tab" data-id="experimental">Experimental</div>
             </header>
 
             <form id="you" class="section tab active" data-id="you">
@@ -110,7 +111,7 @@
                     <key>Swap: go after:</key>
                     <input type="number" name="swapGoS" min="0" max="10" step="0.5" style="--size: 4"/> s
                 </label>
-                <label title="After step left / right, block left / right and ease off, if you tried (steered the way it said, or lowered your power for ease off): a high chime when it worked, a low chime when it did not. The word turns green or magenta either way.">
+                <label title="After block left / right and ease off, if you tried (steered the way it said, or lowered your power for ease off): a high chime when it worked, a low chime when it did not. The word turns green or magenta either way.">
                     <key>Done / failed chime:</key>
                     <input type="checkbox" name="outcomeChime"/>
                 </label>
@@ -253,6 +254,129 @@
                            style="--size: 4.5" min="0" max="100" value="100"/>%
                 </label>
             </form>
+
+            <div class="section tab experimental" data-id="experimental">
+                <form id="experimental">
+                    <div class="hint">Features still being tried, each off until you switch it on. They may change or go
+                        away: tell us how they work for you.</div>
+                    <div class="title">Hidden buttons</div>
+                    <div class="hint">Rows of buttons under the Director Sportif's line, shown only while the mouse is
+                        over its window (it grows to fit them, then shrinks back): out of the way, and off your stream.
+                        For now they only go into your recording, to learn from: the director doesn't act on them.</div>
+                    <label title="A row of marks: press one to say what this moment was (a wrong call, a missed call, a good call, a bend starting, a surface change, or something else). Recording or not, a press keeps the minute before it and 15 s after, with the calls and what the director was doing, so we can see exactly what happened. After the ride, add a note in Your marks below, then send it to us (if you allow it below) or save it to a file. While recording, the mark goes into the recording too.">
+                        <key>Mark buttons:</key>
+                        <input type="checkbox" name="markButtons"/>
+                    </label>
+                    <label title="Send each mark to Caffecter when you send it from Your marks below. Off until you tick it; nothing leaves your PC before.">
+                        <key>Send what happened to Caffecter:</key>
+                        <input type="checkbox" name="markSend"/>
+                    </label>
+                    <div class="hint mark-consent">A mark is how you tell us the director got something wrong, or right.
+                        When you press one, the Director Sportif keeps the last minute of the ride and what it was
+                        thinking, so we can see exactly what happened and make it better. Before anything leaves your PC
+                        your name, Zwift id, profile and heart rate are taken out, and other riders are already anonymous.
+                        Only we read it, only to improve the Director Sportif, and we delete it after 90 days. No account
+                        is needed. Add a note if you can: one sentence about what you saw helps more than anything else.</div>
+                    <label title="Off: each mark waits in Your marks (below) so you can add a note after the ride, then send or save it. On: it goes at once with no note: sent, when sending is on, else its file to Downloads (after the event if you're in one).">
+                        <key>Don't wait for a note: send (or save) each mark right away:</key>
+                        <input type="checkbox" name="markSaveNow"/>
+                    </label>
+                    <label title="A row saying what you're doing: the kind of ride (found from the event; press to correct it), your plan for the race (save energy, cover moves, ride at the front, make the group: kept until you pick another) and what you're doing now (attack, recover, bridging, let them go: lit for a while). Kept in the recording; the director doesn't act on it yet.">
+                        <key>Intent buttons:</key>
+                        <input type="checkbox" name="intentButtons"/>
+                    </label>
+                    <div class="title">Research</div>
+                    <label title="While recording, also keep your own speed, power, altitude, distance, grade and road at every update Sauce sends (up to 5 a second; the recording otherwise keeps one a second). Yours only: no other rider, no heart rate or cadence. About 1 MB more an hour. For research into what happens inside a second.">
+                        <key>Record your own state at every update:</key>
+                        <input type="checkbox" name="recordFast"/>
+                    </label>
+                    <div class="title">Language</div>
+                    <div class="hint lang-terms">Translations are our best try at helping you race in your own language,
+                        but we may not get them right: a phrase may be wrong, odd, or even rude where you live. If one
+                        is, please don't be angry with us: tell us and we'll fix it. They come as they are, with no
+                        promise that they're correct, and you use them at your own risk; we are not responsible for what
+                        a translation says or for anything that follows from it.</div>
+                    <label title="Needed before any language but English is used.">
+                        <key>I understand and accept:</key>
+                        <input type="checkbox" name="/directorSportifLanguageAccepted"/>
+                    </label>
+                    <label title="The Grid's tile names and words, this window's call line and the voice, in this language. Anything not translated stays in English, said by an English voice. Your own tile names and race card notes are never changed.">
+                        <key>Language:</key>
+                        <select name="/directorSportifLanguage">
+                            <option value="en">English</option>
+                            <option value="es">Español (first draft)</option>
+                            <option value="fr">Français (first draft)</option>
+                            <option value="de">Deutsch (first draft)</option>
+                            <option value="it">Italiano (first draft)</option>
+                            <option value="pt">Português do Brasil (first draft)</option>
+                            <option value="nl">Nederlands (first draft)</option>
+                            <option value="ca">Català (first draft)</option>
+                            <option value="pig">Pig Latin (Igpay Atinlay)</option>
+                            <option value="custom">My own language…</option>
+                        </select>
+                    </label>
+                    <label class="lang-custom" hidden title="Your language's name, as its speakers write it (Català, Français, Deutsch…).">
+                        <key>Its name:</key>
+                        <input type="text" name="/directorSportifLanguageName" maxlength="40" placeholder="e.g. Català"/>
+                    </label>
+                    <label class="lang-custom" hidden title="Two letters (sometimes three) that pick the voice: ca Catalan, fr French, de German, it Italian, pt Portuguese, nl Dutch, pl Polish… pt-br for Brazil.">
+                        <key>Its code:</key>
+                        <input type="text" name="/directorSportifLanguageCode" maxlength="8" style="--size: 6" placeholder="e.g. ca"/>
+                    </label>
+                    <div class="hint lang-voice-note"></div>
+                    <button type="button" class="lang-try" hidden>Try the voice</button>
+                    <div class="hint lang-invite">Spanish, French, German, Italian, Portuguese, Dutch and Catalan are first
+                        drafts, written by us, not yet checked by a racer who speaks them. If one is yours, pick it and fix
+                        what sounds wrong in the list below, then save your changes to a file and send it to us
+                        (caffecter.com/contact.html): it goes into the next version for everyone. For any other language,
+                        make your own: pick "My own language…", give it its name and code, and translate the phrases the
+                        same way.</div>
+                </form>
+                <!-- Your marks (v0.84.0, mark-store.mjs): outside the form, as the review list below -->
+                <div class="mark-list-box">
+                    <div class="title">Your marks</div>
+                    <div class="mark-list-ask" hidden><b>Your marks are waiting here.</b> For each one: say what
+                        happened in the box (optional, one sentence is plenty), then press Send (or Save file). Discard
+                        if it was pressed by mistake.</div>
+                    <div class="hint">Each mark keeps the minute before it and 15 s after. Say what happened if you can:
+                        one sentence about what you saw helps more than anything else. Then Send it to us (switch on
+                        "Send what happened to Caffecter" above), or save it to a file (it goes to Downloads, your note
+                        inside). Marks you don't send or save are deleted after two weeks.</div>
+                    <div class="mark-list"></div>
+                    <div class="mark-list-tools">
+                        <button type="button" class="marks-send-all" hidden>Send all</button>
+                        <button type="button" class="marks-save-all" hidden>Save all to files</button>
+                        <button type="button" class="marks-discard-all" hidden>Discard all</button>
+                        <span class="mark-list-status"></span>
+                    </div>
+                </div>
+                <!-- the review list sits outside the form: Sauce binds every input in a settings form to a setting -->
+                <div class="lang-review" hidden>
+                    <div class="title lang-review-title">Review the translation</div>
+                    <div class="hint">Fix any phrase you would say differently (an empty one stays English). Your change
+                        works at once in the Grid and the voice. ▶ plays it as a call would say it. Phrases in {braces} are
+                        filled in when said: keep them ({n} a number, {pu} a power-up, {names} riders, {side} left /
+                        right, {word} the call). When you're done, save your changes to a file and send it to us: they go
+                        into the next version for everyone.</div>
+                    <div class="lang-tools">
+                        <select class="lang-filter">
+                            <option value="all">All phrases</option>
+                            <option value="tile">Tile names</option>
+                            <option value="said">Words and calls</option>
+                            <option value="mine">My changes</option>
+                            <option value="long">Long to say</option>
+                        </select>
+                        <input type="search" class="lang-search" placeholder="Find (English or Spanish)"/>
+                        <span class="lang-count"></span>
+                    </div>
+                    <div class="lang-list"></div>
+                    <div class="lang-tools">
+                        <button type="button" class="lang-export">Save my changes to a file</button>
+                        <button type="button" class="lang-undo-all">Undo all my changes</button>
+                        <span class="lang-export-status"></span>
+                    </div>
+                </div>
+            </div>
         </div>
     </body>
 </html>

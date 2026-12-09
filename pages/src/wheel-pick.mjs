@@ -34,8 +34,23 @@
  */
 import {gapBetween} from './engine/wheels.mjs';
 import {UNIT_PER_M} from './engine/pack-cost.mjs';
+import {GAP_EDGES, PLACE_SHARE, placeOf, sideFade, SIDE_FADE} from './engine/model/draft.mjs';
 
-export const WHEEL_PICK = {minGapM: 0.5, inlineM: 0.44, asideFromM: 1.5, maxGapM: 25, goodQ: 0.5, keep: 0.8, switchM: 1, lineM: 0.8, lineGapM: 5};
+export const WHEEL_PICK = {minGapM: 0.5, inlineM: 0.44, asideFromM: 1.5, maxGapM: 25, goodQ: 0.5, keep: 0.8, switchM: 1, lineM: 0.8, lineGapM: 5,
+                           model: true, tieQ: 0.04, keepQ: 0.08};
+const SIDE_REACH_M = SIDE_FADE.at(-1)[0];   // no draft past this far aside (the model)
+const REACH_M = 20;                          // a rider's draft reaches this far back (GAP_EDGES' end)
+const CENTERS = GAP_EDGES.slice(0, -1).map((e, i) => (e + GAP_EDGES[i + 1]) / 2);
+/* The model's in-line draft (share of air) at a center-to-center gap and a place, between bin centers (no steps). */
+export function modelShare(ccM, place = 'all') {
+    const row = PLACE_SHARE[place] || PLACE_SHARE.all;
+    if (!(ccM >= 0) || ccM >= GAP_EDGES.at(-1)) return 0;
+    if (ccM <= CENTERS[0]) return row[0];
+    for (let i = 1; i < CENTERS.length; i++) {
+        if (ccM <= CENTERS[i]) return row[i - 1] + (row[i] - row[i - 1]) * (ccM - CENTERS[i - 1]) / (CENTERS[i] - CENTERS[i - 1]);
+    }
+    return row.at(-1) * Math.max(0, (GAP_EDGES.at(-1) - ccM) / (GAP_EDGES.at(-1) - CENTERS.at(-1)));
+}
 // [m, value] points, linear between, 0 past the last
 const SHARE_PTS = [[0, 0.49], [3.5, 0.49], [5, 0.45], [6, 0.39], [8, 0.30], [10, 0.22], [15, 0.17], [20, 0.08], [25, 0.02]];   // still a wheel at 25 m (GAP_MAX_M)
 const LONE_PTS = [[0, 1], [0.3, 1], [0.45, 0.91], [0.8, 0.66], [1.25, 0.40], [2, 0]];
@@ -75,6 +90,7 @@ export class WheelPick {
     update(entries, me, {q = null} = {}) {
         const o = this.o;
         if (!me || !me.state || !Number.isFinite(me.gapDistance)) { this.prevId = null; return null; }
+        if (o.model) return this._sticky(this._modelPick(entries, me), me);
         const pack = Number.isFinite(q) && q >= o.goodQ;
         let best = null;
         const cands = [];
@@ -105,6 +121,57 @@ export class WheelPick {
             if (!pick || w.gap < pick.gap) pick = w;
         }
         if (prev && pick && pick.gap > prev.gap - o.switchM) pick = prev;
+        return this._sticky(pick && {...pick, best: best.score}, me, cands);
+    }
+
+    /*
+     * v0.80.0 (2026-12-06 ZRacing stage 4 Crit Cross, the user: "The wheel gap is really having trouble with picking the
+     * wrong wheel. Now that we have the full simulator maybe it can do better"): each rider ahead scored by the draft the
+     * model (engine/model, the TTT simulator's draftFor) says they give you: the in-line draft by gap at their place
+     * (riders ahead of them in reach) × the measured side fade (none past 1.375 m; 2026-11-21). The old score called a
+     * rider up to 1.5 m aside as good as one in line when your draft was good, and the nearest won: on 12-06 the Wheel
+     * gap sat on a rider 0.7–1.3 m aside (the model: 0.1–0.2 of air) while the rider in line 1–3 m further gave the
+     * 0.4–0.45 Zwift showed (research/2026-12-06/wheel-pick-check.mjs). Within tieQ of the best draft the nearest wins
+     * (a rider slotting in between, v0.60.3); the wheel you are on stays while within keepQ, until another is SWITCH_M
+     * nearer.
+     */
+    _modelPick(entries, me) {
+        const o = this.o, cands = [];
+        for (const r of entries || []) {
+            if (!r || r === me || r.athleteId === me.athleteId || !r.state || !Number.isFinite(r.gapDistance)) continue;
+            if (r.state.roadId !== me.state.roadId || !!r.state.reverse !== !!me.state.reverse) continue;
+            const g = gapBetween(me, r);
+            if (!(g.gap > 0)) continue;
+            const gap = g.gap;
+            if (gap > o.maxGapM || gap < o.minGapM) continue;   // level with you (v0.67.1): no wheel
+            const lane = (r.state.roadPosition ?? 0) - (me.state.roadPosition ?? 0);
+            const asideM = Math.abs(lane) / UNIT_PER_M;
+            if (asideM > o.inlineM && gap < o.asideFromM) continue;   // beside you
+            if (asideM >= SIDE_REACH_M) continue;
+            cands.push({id: r.athleteId, gap, gapSource: g.source, lane, speed: (r.state.speed || 0) / 3.6, asideM});
+        }
+        let best = null;
+        for (const c of cands) {
+            let n = 0;   // riders ahead of this one, in its reach and lane: its place in a line
+            for (const x of cands) {
+                if (x !== c && x.gap > c.gap + 0.3 && x.gap - c.gap <= REACH_M && Math.abs(x.lane - c.lane) / UNIT_PER_M < SIDE_REACH_M) n++;
+            }
+            // past the draft's reach (20 m) a rider in line is still the wheel to bridge to, up to maxGapM: a tiny score
+            c.score = (modelShare(c.gap, placeOf(n + 1)) + 1e-4 * (1 - c.gap / (o.maxGapM + 1))) * sideFade(c.asideM);
+            if (!best || c.score > best.score) best = c;
+        }
+        if (!best || !(best.score > 0)) return null;
+        let pick = null;
+        for (const c of cands) if (c.score >= best.score - o.tieQ && (!pick || c.gap < pick.gap)) pick = c;
+        const prev = cands.find(c => c.id === this.prevId);
+        if (prev && prev.score >= best.score - o.keepQ && pick.gap > prev.gap - o.switchM) pick = prev;
+        return {...pick, best: best.score, cands};
+    }
+
+    /* the levels' stickiness on top of a pick; the pick without its working fields */
+    _sticky(pick, me, cands = pick?.cands) {
+        const o = this.o;
+        const best = pick ? {score: pick.best} : null;
         // sticky (opts stickyS, stickyShare; the position level, v0.75.0: the dot jumped with every wheel change in a
         // 75-rider bunch, "like a pinball machine"): your wheel stays while it still gives stickyShare of the best draft,
         // until another has been the pick for stickyS
@@ -116,7 +183,7 @@ export class WheelPick {
         } else this.other = null;
         this.prevId = pick ? pick.id : null;
         if (!pick) return null;
-        const {score, inLine, ...out} = pick;
+        const {score, inLine, best: _b, cands: _c, asideM: _a, ...out} = pick;
         return out;
     }
 }

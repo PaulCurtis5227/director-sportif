@@ -10,6 +10,7 @@
  */
 
 import {wordOf, helpOf} from './ds-data.mjs';
+import {tr} from './i18n.mjs';
 
 export const FT_PER_M = 3.28084;
 export const KMH_PER_MPH = 1.609344;
@@ -262,7 +263,7 @@ export function meterFields({sideUnit = 'ft', imperial = false, current = () => 
             if (!c) return null;
             const t = Number.isFinite(c.in) ? ` ${Math.round(c.in)} s` : '';
             const f = Number.isFinite(c.for) ? ` · ${Math.round(c.for)} s` : '';
-            return `${c.word}${t}${f}`;
+            return `${tr(c.word)}${t}${f}`;   // the word in your language (v0.81.0)
         },
         suffix: '',
     }];

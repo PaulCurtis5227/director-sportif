@@ -35,6 +35,8 @@
  * levelView / powerView are pure (tested headless); LevelDrawing / PowerDrawing are the DOM.
  */
 
+import {tr} from './i18n.mjs';
+
 export const LEVEL_SIDE_X = 2.5;    // sideways drawn this much bigger than along
 export const POWER_FULL_W = 200;    // the tube's ends
 export const SLIDE_TAU_S = 0.25;
@@ -58,7 +60,7 @@ export function levelView(m) {
 
 /* the power to add or take off as words: {text: '+30' | '−40' | 'jump' | 'coast' | '', kind: 'jump' | 'coast' | ''} */
 export function powerText(diffW, word = null) {
-    if (word === 'jump' || word === 'coast') return {text: word, kind: word};
+    if (word === 'jump' || word === 'coast') return {text: tr(word), kind: word};   // the word in your language (v0.81.0)
     const d = Number.isFinite(diffW) ? diffW : 0;
     return {text: d === 0 ? '' : `${d > 0 ? '+' : '−'}${Math.abs(d)}`, kind: ''};
 }
@@ -66,8 +68,8 @@ export function powerText(diffW, word = null) {
 /* the power level as drawn, from the `powerLevel` meter: {gray, y (−4 top .. 4 bottom), text, kind} */
 export function powerView(m) {
     if (!m || !['ok', 'jump', 'coast'].includes(m.state)) return {gray: true, y: 0, text: '', kind: ''};
-    if (m.state === 'jump') return {gray: false, y: -4, text: 'jump', kind: 'jump'};
-    if (m.state === 'coast') return {gray: false, y: 4, text: 'coast', kind: 'coast'};
+    if (m.state === 'jump') return {gray: false, y: -4, text: tr('jump'), kind: 'jump'};
+    if (m.state === 'coast') return {gray: false, y: 4, text: tr('coast'), kind: 'coast'};
     const d = Number.isFinite(m.diffW) ? m.diffW : 0;
     // short of the target (d > 0): the dot rises, asking for more; over it: it sinks
     const y = d === 0 ? 0 : -Math.sign(d) * Math.min(1, Math.sqrt(Math.abs(d) / POWER_FULL_W)) * 4;

@@ -17,8 +17,9 @@
  * and one type sounds at most once per CALL_REPEAT_S.
  */
 
-import {speechText, MIN_GAP_S} from './engine/speech.mjs';
+import {MIN_GAP_S} from './engine/speech.mjs';
 import {wordOf, directorCalls} from './ds-data.mjs';
+import {callText, translate, spoken} from './i18n.mjs';
 
 export const CALL_REPEAT_S = 30;     // the same call (type and words) sounds (chime or voice) at most this often
 // v0.60.0: another message of the same type waits only this long (the user, 2026-11-07: "block right" 5 s after "block
@@ -34,7 +35,7 @@ export const CALL_TYPES = [
     {id: 'split', label: 'Split', hint: '"split", once per split, in races only: the bunch leaving you (drawing away on a climb while you ride under them, a hole opening in a surge, the group you rode with getting away). The Position level shows it after: the dot at the back, a tail up to them (v0.75.0; took your Gap opening choices)',
      tones: [740, 1100, 740]},
     {id: 'blocked', label: 'Ease off (blocked)', hint: "about to enter the wheel's box, or pushing into it, with no room to step out: about 40 W at 40 km/h. Never while you move up through the group", tones: [1320, 880]},
-    {id: 'step', label: 'Step out', hint: "about to enter the wheel's box: half a meter left or right, out of its line, and it costs nothing (v0.57.0: its own row, was part of Blocked)",
+    {id: 'step', label: 'Step out', hint: "step left / right out of the wheel's line. Not called since v0.88.0: it saved about 0.1% of a race's work; the row stays for your settings",
      tones: [1320, 1100]},
     {id: 'alongside', label: 'Stuck alongside', hint: 'stuck beside a rider: drop back, pass where there is room. Not called since v0.67.0 (the November recordings show no such grab); the row stays for your settings',
      tones: [1100, 880]},
@@ -57,6 +58,8 @@ export const CALL_TYPES = [
      tones: [660, 990, 1320]},
     {id: 'swap', label: 'Bike swap', hint: 'after you press Swap (the Swap button setting, below): "coast to a stop", "swap now" once you have stopped (press your own swap key), then "go go go" (v0.70.0, swap.mjs). Said the moment each step comes, over any other call',
      tones: [990, 660, 990]},
+    {id: 'intent', label: 'Plan check', hint: 'with Intent buttons on (Experimental tab): at the start of each event, your plan ("plan: save energy?") or "pick your plan" if you have none; confirm it by pressing the lit plan in the hidden buttons, or pick another. Once per event (v0.87.0)',
+     tones: [740, 880]},
     {id: 'pacing', label: 'Climb pacing', hint: 'a steep part ahead (when and how long), the top of the climb close',
      tones: [600, 800]},
     {id: 'bend', label: 'Bends', hint: 'their own lane (v0.57.0): every bend, not held back by the other calls. A bend ahead: "right in 6" (be on the right by the bend, 6 s on) when the inside is open and moving over ' +
@@ -94,7 +97,7 @@ export function deliveryKey(type, how) {
  * Wheel gap tile turns red when you push into the wheel). Step out is heard. Each one a checkbox away.
  */
 export const FRESH_VOICE = ['gap', 'split', 'step', 'moveUp', 'bridge', 'pace', 'pacing', 'sprint', 'powerup', 'card', 'surface', 'burrito', 'teamHr',
-                            'flyer', 'join', 'swap'];
+                            'flyer', 'join', 'swap', 'intent'];
 
 /*
  * Defaults for every delivery key, filled in only where a key is missing (meters.mjs applyDefaults), so a rider's own
@@ -123,7 +126,7 @@ export function deliveryDefaults(old = {}) {
         // v0.53.0: only after you press Bridge; v0.55.3: only with a segment card; v0.65.0 flyer (the user asked for it; ~6 an
         // hour of racing): spoken for everyone, existing installs too
         // v0.67.1 join (the user asked for it: "Sometimes I forget/almost forget to join"): spoken for everyone too
-        if (t.id === 'bridge' || t.id === 'pace' || t.id === 'flyer' || t.id === 'join' || t.id === 'swap') {   // v0.70.0 swap: only after you press Swap
+        if (t.id === 'bridge' || t.id === 'pace' || t.id === 'flyer' || t.id === 'join' || t.id === 'swap' || t.id === 'intent') {   // v0.87.0 intent: only with Intent buttons on   // v0.70.0 swap: only after you press Swap
             out[deliveryKey(t.id, 'chime')] = true;
             out[deliveryKey(t.id, 'voice')] = true;
             continue;
@@ -244,7 +247,6 @@ export function dsCall(data, extra = [], {finale = null, through = false, lane =
     if (['too-slow', 'drop-back'].includes(pass)) c.push(call('pass', pass, wordOf('passing', pass)));
     const blk = m.blocked && m.blocked.state;
     if (blk === 'blocked') c.push(call('blocked', 'wheel', wordOf('blocked', blk)));
-    if (blk === 'step-left' || blk === 'step-right') c.push(call('step', blk, wordOf('blocked', blk)));
     if (blk === 'blocked-left' || blk === 'blocked-right') c.push(call('alongside', blk.slice(8), wordOf('blocked', blk)));
     if (pass === 'rider-left' || pass === 'rider-right') {
         c.push(call('passed', pass.slice(6), wordOf('passing', pass)));
@@ -292,12 +294,12 @@ export function engineCalls(data, ds, audible = null) {
     return {main: dsCall(data, extra, {...o, lane: 'main'}), bend: dsCall(data, extra, {...o, lane: 'bend'})};
 }
 
-/* What the voice says and the windows show: the word, then the time if something is ahead ("steep in 25"). */
-export function callWords(c) {
-    if (!c) return '';
-    const t = Number.isFinite(c.in) ? ` in ${Math.round(c.in)}` : '';
-    const f = Number.isFinite(c.for) ? ` for ${Math.round(c.for)}` : '';
-    return `${c.word}${t}${f}`;
+/*
+ * What the voice says and the windows show: the word, then the time if something is ahead ("steep in 25"), in the
+ * language you chose (i18n.mjs callText; v0.81.0). c.word itself stays English: the rules read it.
+ */
+export function callWords(c, o = {}) {
+    return c ? callText(c, o).text : '';
 }
 
 /*
@@ -318,14 +320,20 @@ export const audioDelayOf = x => {
 export const SPEECH_START_S = 0.3;   // the browser's voice starting to speak
 export const SPEECH_WORD_S = 0.33;   // a short word at the voice's rate (1.05)
 export const CHIME_WAIT_S = 0.38;    // the chime before the words (speech.mjs CHIME.speakAfterMs)
-export function spokenWords(c, {chime = false, delayS = 0} = {}) {
-    if (!c) return '';
-    if (!Number.isFinite(c.in) || c.in > 20) return callWords(c);
-    const before = String(c.word || '').trim().split(/\s+/).filter(Boolean).length + 1;   // the words, then "in"
+export function spokenWords(c, o = {}) {
+    return spokenCall(c, o).text;
+}
+/* The same as {text, translated} (v0.81.0): the words before the number counted in the language they are said in. */
+export function spokenCall(c, {chime = false, delayS = 0, lang} = {}) {
+    if (!c) return {text: '', translated: false};
+    const o = {spoken: true, ...(lang ? {lang} : {})};
+    if (!Number.isFinite(c.in) || c.in > 20) return callText(c, o);
+    const word = translate(c.word, o).text;
+    const before = String(word || '').trim().split(/\s+/).filter(Boolean).length + 1;   // the words, then "in"
     const leadS = Math.max(0, (chime ? CHIME_WAIT_S : 0) + SPEECH_START_S + before * SPEECH_WORD_S +
         (typeof delayS === 'number' ? audioDelayOf(delayS) : 0));
     const n = Math.round(c.in - leadS);
-    return callWords({...c, in: n >= 1 ? n : null});
+    return callText({...c, in: n >= 1 ? n : null}, o);
 }
 
 /*
@@ -373,6 +381,10 @@ export class Announcer {
         if (!byKey) this.typeAt.set(call.id, now);
         const type = CALL_TYPES.find(t => t.id === call.id);
         const tones = delivery.chime && type ? type.tones : null;
-        return {tones, say: delivery.voice ? speechText(spokenWords(call, {chime: !!tones, delayS: typeof this.delayS === 'function' ? this.delayS() : this.delayS}) || call.say || call.text) : null};
+        if (!delivery.voice) return {tones, say: null};
+        // the words in your language and a voice for it (v0.81.0); English, or a line with no translation: as before
+        const line = spokenCall(call, {chime: !!tones, delayS: typeof this.delayS === 'function' ? this.delayS() : this.delayS});
+        const v = line.text ? spoken(line.text, {translated: line.translated}) : spoken(call.say || call.text, {translated: false});
+        return {tones, say: v.text || null, ...(v.lang ? {lang: v.lang} : {})};
     }
 }

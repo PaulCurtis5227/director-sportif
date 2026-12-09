@@ -18,12 +18,12 @@ from Sauce and tells you, in a word or two, what to do now. Its meters show on a
 
 ## The meters
 
-Each shows a number, and a word under it when there's something to do ("back off", "step left", "block left").
+Each shows a number, and a word under it when there's something to do ("back off", "ease off", "block left").
 
 - **Position**: what your spot in the group costs you in watts, against the best spot at your speed (2.5–4.5 m between wheels on a
   fast descent, not on the wheel). Blank behind a rider who gives no draft (a hand cycle): "change wheel".
-- **Holding**: watts beyond what keeping your place needs, over 10–12 s. Its word follows the cause: "step left", "step right" or "ease off" when
-  you're pushing into the wheel, "moving up" while you move up, "easy" otherwise.
+- **Holding**: watts beyond what keeping your place needs, over 10–12 s. Its word follows the cause: "ease off" when
+  you're pushing into the wheel with no room beside, "moving up" while you move up, "easy" otherwise.
 - **Pack cost**: the draft Zwift shows you but keeps back: the wheel's box (right behind the rider ahead, holding their
   speed or closing: "box"), about 60–70 W at 40 km/h on the wheel, fading out by a 3.5 m Wheel gap. Only the wheel's
   own draft is cut: the extra from riders further ahead and a van get through.
@@ -63,8 +63,8 @@ Each kind reaches you the way you pick in the settings: a chime (its own sound),
 windows always show it. Times are in seconds, never meters.
 
 - **The pack**: "go harder", "drop back" (your pass), "block left" / "block right" (in a race, a rider creeping up beside you),
-  "step left" / "step right" (about to enter the wheel's box: half a meter that way and it costs nothing), "ease off"
-  (the same, no room to step out).
+  "ease off"
+  (about to enter the wheel's box with no room beside; with room, nothing: stepping out saves about 0.1% of a race).
 - **Climbs**: "climb in 90", "move up" 60–45 s before it, "hold spot" or "stay in line"; "steep in 20 for 30",
   "over top in 15". From your route: it works alone, from the start.
 - **The finish**: "top ten in 120", "get a wheel", "last wheel, be ready", "jump in 20", "you can go", "dig in" (a rider
@@ -86,7 +86,7 @@ windows always show it. Times are in seconds, never meters.
   turns red when you push into the wheel ahead (green in the good seat, 3–4 m; yellow under 2 m or past 6 m).
   While you move up through the group (1 km/h or more faster than it), the director never says "ease off" or "drop back".
   Bends have their own timing: turn them on and you hear every one.
-- **Did it work?** After "step left / right", "block left / right" and "ease off" the word turns green with a high chime when it worked, magenta with a low chime when it did not. "Worked" means clear of the wheel (step, ease off), or the rider now in line behind you (block). You only get an answer if you tried: steered the way it said, or for ease off lowered your power. Turn the chime off in the Calls tab.
+- **Did it work?** After "block left / right" and "ease off" the word turns green with a high chime when it worked, magenta with a low chime when it did not. "Worked" means clear of the wheel (ease off), or the rider now in line behind you (block). You only get an answer if you tried: steered the way it said, or for ease off lowered your power. Turn the chime off in the Calls tab.
 - **One way at a time:** the line never sends you forward and back at once. The call goes first, then the meters in order, and a word pulling the other way stays off the line.
 - **Habits**, now and then: "use edge", "sit in", "get in line", "ease off", "give room" (under a meter off the wheel).
 

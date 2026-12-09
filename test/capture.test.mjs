@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {CaptureRecorder, readCapture, RIDER_FIELDS} from '../pages/src/capture.mjs';
 import {Checkpoint, memoryStore} from '../pages/src/engine/checkpoint.mjs';
 import zlib from 'node:zlib';
+import fs from 'node:fs';
 
 const entry = (athleteId, {self = false, speed = 40, gap = 0, power = 300, hr = 150, wt = 1000} = {}) => ({
     athleteId, self, gapDistance: gap, athlete: {sanitizedFullname: `Rider ${athleteId}`, weight: 70, height: 180, ftp: 250},
@@ -115,4 +116,24 @@ test('capture: your event and your result are kept, counts only', () => {
     assert.equal(cap.ticks.length, 1);
     assert.deepEqual(cap.events.map(e => e.event), [{sg: 7, name: 'Points Race', subgroup: 'B'},
         {sg: 7, place: 13, finishers: 25, started: 27, timeMs: 2_600_000}]);
+});
+
+test('fast lines (v0.89.0): your own state once per new worldTime, read back as fast; the ticks are untouched', async () => {
+    const {CaptureRecorder, readCapture, FAST_FIELDS} = await import('../pages/src/capture.mjs');
+    const rec = new CaptureRecorder({now: 1000});
+    const me = wt => ({worldTime: wt, speed: 36.1 + wt / 1e4, power: 212, altitude: 12.3, distance: 5000 + wt / 100, grade: 0.004,
+                      roadId: 200, roadTime: 512345, roadCompletion: 512345, draft: 0, activePowerUp: null, heartrate: 150, cadence: 88});
+    rec.tick(1000, [{athleteId: 1, self: true, state: me(1000)}]);
+    assert.equal(rec.fast(1100, me(1200)), true);
+    assert.equal(rec.fast(1150, me(1200)), false, 'the same state again: not kept');
+    assert.equal(rec.fast(1300, me(1400)), true);
+    assert.equal(rec.fast(1350, null), false);
+    const text = [rec._metaLine(), ...rec._lines].join('\n') + '\n';
+    assert.doesNotMatch(text.split('\n').filter(l => l.includes('"f":')).join('\n'), /150|88/, 'no heart rate or cadence');
+    const cap = readCapture(text);
+    assert.equal(cap.ticks.length, 1, 'fast lines are not ticks');
+    assert.deepEqual(cap.fast.map(x => [x.t, x.worldTime, x.power, x.roadId, x.powerUp]), [[1100, 1200, 212, 200, 0], [1300, 1400, 212, 200, 0]]);
+    assert.deepEqual(JSON.parse(text.split('\n')[0]).fastFields, FAST_FIELDS);
+    const html = fs.readFileSync(new URL('../pages/meters-settings.html', import.meta.url), 'utf8');
+    assert.match(html.slice(html.indexOf('data-id="experimental"')), /name="recordFast"/);
 });

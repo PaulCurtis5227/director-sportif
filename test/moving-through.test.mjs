@@ -18,14 +18,13 @@ const meters = (blocked, passing, position) => ({meters: {blocked: {state: block
 const nudge = state => ({id: 'nudge', state, word: 'ease off', in: null, for: null, priority: 50});
 const bend = {id: 'bend', state: 'open-right', word: 'move right', in: 6, for: null, priority: 45};
 
-test('moving through the group: no ease off, drop back, give room or being passed; step out and gap opening stay', () => {
+test('moving through the group: no ease off, drop back, give room or being passed; gap opening stays', () => {
     assert.equal(dsCall(meters('blocked')).state, 'wheel');
     assert.equal(dsCall(meters('blocked'), [], {through: true}), null, 'ease off');
     assert.equal(dsCall(meters('blocked-left'), [], {through: true}), null, 'stuck alongside: drop back');
     assert.equal(dsCall(meters('clear', 'drop-back'), [], {through: true}), null, 'your pass: drop back');
     assert.equal(dsCall(meters('clear', 'rider-right'), [], {through: true}), null, 'being passed');
     assert.equal(dsCall(meters('clear'), [nudge('wheel')], {through: true}), null, 'the habit: ease off');
-    assert.equal(dsCall(meters('step-left'), [], {through: true}).id, 'step');
     assert.equal(dsCall(meters('clear', 'too-slow'), [], {through: true}).state, 'too-slow', '"go harder" fits a move');
     assert.equal(dsCall(meters('clear', null, 'gapping'), [], {through: true}).id, 'gap');
     assert.ok(isHoldCall({id: 'blocked', state: 'wheel'}) && !isHoldCall({id: 'step', state: 'step-left'}));
@@ -39,8 +38,8 @@ test('moving through the group: no ease off, drop back, give room or being passe
 });
 
 test('the split rows: step out, stuck alongside, group shattering are their own calls', () => {
-    assert.deepEqual([dsCall(meters('step-right')).id, dsCall(meters('blocked-right')).id, dsCall(meters('blocked-right')).state],
-        ['step', 'alongside', 'right']);
+    assert.deepEqual([dsCall(meters('room')), dsCall(meters('blocked-right')).id, dsCall(meters('blocked-right')).state],
+        [null, 'alongside', 'right'], 'v0.88.0: step out not called');
     assert.equal(dsCall(meters('clear', null, 'shatter')), null, 'v0.75.0: shown only');
     for (const id of Object.keys(SPLIT_FROM)) assert.ok(CALL_TYPES.some(t => t.id === id), id);
     // your choices carry over: the new rows take what you had for the row they came out of
@@ -85,7 +84,7 @@ test('bends: their own lane, shown when nothing else is, and their own timing', 
 
 test('the Wheel gap tile: red pushing into the wheel, green in the good seat, yellow too close or drifting off', () => {
     assert.equal(gapLevel(2.5, 'blocked'), 'alarm');
-    assert.equal(gapLevel(0.4, 'step-left'), 'alarm');
+    assert.equal(gapLevel(0.4, 'room'), 'warn', 'v0.88.0: room beside is not red');
     assert.equal(gapLevel(GAP_GOOD_M[0], 'clear'), 'good');
     assert.equal(gapLevel(3.5, 'clear'), 'good');
     assert.equal(gapLevel(0.6, 'clear'), 'warn');

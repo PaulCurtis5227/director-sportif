@@ -16,6 +16,9 @@
  *   Sauce has none, as for minors), on the tick they are first seen and again only if they change.
  *   'power' joined the fields in v0.56.0, 'x' and 'y' in v0.59.0: older files lack them, and their header's fields say so.
  * Marks (the Mark button): {t, mark: kind}.
+ * Fast (v0.89.0, Experimental "Record your own state at every update"; research: what happens inside a second): each new
+ * state of yours from Sauce's 'states' event (up to 5 a second), {t, f: [values in the header's fastFields order]}:
+ * yours only, never another rider's, no heart rate or cadence. Readers that walk the ticks skip it (no r).
  * Video (OBS, video-clock.mjs): {t, video: {kind: 'record' | 'stream', event: 'start' | 'stop', startMs}}: when your
  * recording or stream started, so a moment becomes a link into the video (docs/RECORDING.md).
  * Pure (no DOM, no Sauce), with the same lines interface as the s4z recorder, so engine/checkpoint.mjs stores it
@@ -26,9 +29,15 @@
 // position: the same place the road fields give, in map terms; gaps on roads Sauce has no map for come from it,
 // road-gaps.mjs, and a replay needs it). x.y like the race cards: y = fields added (older readers still read it),
 // x = an incompatible change (aim: never). Readers go by the header's fields, not this name.
-export const CAPTURE_FORMAT = 'capture-1.2';
+export const CAPTURE_FORMAT = 'capture-1.3';   // 1.3 (v0.89.0): fast lines (fastFields) may follow the ticks
 export const RIDER_FIELDS = ['worldTime', 'roadId', 'reverse', 'roadCompletion', 'gapCm', 'roadPosition', 'speed100',
                              'draft', 'powerUp', 'power', 'x', 'y'];
+
+/* Your own state, every update (v0.89.0): speed km/h and altitude / distance m as Sauce gives them, power W, grade. */
+export const FAST_FIELDS = ['worldTime', 'speed', 'power', 'altitude', 'distance', 'grade', 'roadId', 'roadTime', 'roadCompletion', 'draft', 'powerUp'];
+export function fastValues(s) {
+    return [s.worldTime, s.speed, s.power, s.altitude, s.distance, s.grade, s.roadId, s.roadTime, s.roadCompletion, s.draft, s.activePowerUp || 0];
+}
 
 /* One rider's values (docs/RECORDING.md): no cadence, heart rate, names or ids. */
 export function riderValues(o) {
@@ -41,6 +50,24 @@ export function riderValues(o) {
 /* A rider's body as Sauce gives it: [weightKg, heightCm], each null when hidden (minors have none). */
 const num = x => (Number.isFinite(x) && x > 0 ? Math.round(x * 10) / 10 : null);
 export const bodyOf = o => [num(o.athlete?.weight), num(o.athlete?.height)];
+
+/*
+ * One tick's values, taken now: {me: your entry, riders: [{athleteId, values, body}], call: {id, state, in} | null}.
+ * The values are plain numbers, so a snapshot kept for a while (the mark buffer) doesn't change when Sauce's objects do.
+ */
+export function snapshotOf(entries, call = null) {
+    let me = null;
+    const riders = [];
+    for (const o of entries || []) {
+        if (!o || !o.state) continue;
+        if (o.self) {
+            me = o;
+            continue;
+        }
+        riders.push({athleteId: o.athleteId, values: riderValues(o), body: bodyOf(o)});
+    }
+    return {me, riders, call: call ? {id: call.id, state: call.state, in: call.in ?? null} : null};
+}
 
 const randomId = () => {
     const b = new Uint8Array(4);
@@ -60,11 +87,12 @@ export class CaptureRecorder {
         this.prev = new Map();   // random id -> its last values
         this.bodies = new Map(); // random id -> its last [weightKg, heightCm] written
         this.ticks = 0;
+        this._fastWt = null;     // the last fast line's worldTime (v0.89.0)
     }
 
     _metaLine() {
         return JSON.stringify({__capture: 1, format: CAPTURE_FORMAT, createdAt: this.startedAt, fields: RIDER_FIELDS,
-                               meta: this.meta});
+                               fastFields: FAST_FIELDS, meta: this.meta});
     }
 
     _id(athleteId) {
@@ -74,22 +102,24 @@ export class CaptureRecorder {
 
     /* One nearby tick: entries = Sauce's list; call = the Director Sportif's call now (data object), if any. */
     tick(t, entries, call = null) {
-        let me = null;
+        const s = snapshotOf(entries, call);
+        this.tickValues(t, s.me, s.riders, s.call);
+    }
+
+    /*
+     * One tick from values already taken (snapshotOf): me = your entry, riders = [{athleteId, values, body}], call =
+     * {id, state, in} or null. The mark buffer (mark-dump.mjs) keeps these and writes a dump through here.
+     */
+    tickValues(t, me, riders, call = null) {
         const rows = [], bodies = [];
-        for (const o of entries || []) {
-            if (!o || !o.state) continue;
-            if (o.self) {
-                me = o;
-                continue;
-            }
-            const id = this._id(o.athleteId);
-            const v = riderValues(o);
+        for (const {athleteId, values: v, body: b} of riders) {
+            const id = this._id(athleteId);
             const p = this.prev.get(id);
             const out = p ? v.map((x, i) => (x === p[i] ? null : x)) : v;
             while (out.length && out.at(-1) === null) out.pop();
             this.prev.set(id, v);
             rows.push([id, ...out]);
-            const b = bodyOf(o), pb = this.bodies.get(id);
+            const pb = this.bodies.get(id);
             if (!pb || pb[0] !== b[0] || pb[1] !== b[1]) {
                 this.bodies.set(id, b);
                 bodies.push([id, ...b]);
@@ -100,6 +130,14 @@ export class CaptureRecorder {
         if (bodies.length) line.b = bodies;
         this._lines.push(JSON.stringify(line));
         this.ticks++;
+    }
+
+    /* Your own state, once per new worldTime (v0.89.0). s: a Sauce state; returns whether it was new. */
+    fast(t, s) {
+        if (!s || !Number.isFinite(s.worldTime) || s.worldTime === this._fastWt) return false;
+        this._fastWt = s.worldTime;
+        this._lines.push(JSON.stringify({t, f: fastValues(s)}));
+        return true;
     }
 
     mark(t, kind) {
@@ -134,7 +172,8 @@ export function readCapture(text) {
     const fields = head.fields || RIDER_FIELDS;
     const last = new Map();
     const body = new Map();   // id -> [weightKg, heightCm]
-    const ticks = [], marks = [], videos = [], events = [];
+    const ticks = [], marks = [], videos = [], events = [], fast = [];
+    const fastFields = head.fastFields || FAST_FIELDS;
     for (const l of lines.slice(1)) {
         const x = JSON.parse(l);
         if (x.mark) {
@@ -149,6 +188,10 @@ export function readCapture(text) {
             events.push(x);
             continue;
         }
+        if (x.f) {
+            fast.push({t: x.t, ...Object.fromEntries(fastFields.map((k, i) => [k, x.f[i]]))});
+            continue;
+        }
         for (const [id, kg, cm] of x.b || []) body.set(id, [kg ?? null, cm ?? null]);
         const riders = (x.r || []).map(([id, ...vals]) => {
             const p = last.get(id) || [];
@@ -159,5 +202,5 @@ export function readCapture(text) {
         });
         ticks.push({t: x.t, me: x.me, riders, call: x.c || null});
     }
-    return {meta: head.meta, fields, ticks, marks, videos, events};
+    return {meta: head.meta, fields, ticks, marks, videos, events, fast};
 }

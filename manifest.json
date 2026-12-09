@@ -3,7 +3,7 @@
     "id": "director-sportif",
     "name": "Director Sportif",
     "description": "Race calls and pack meters for Zwift, built on measured Zwift physics: what your spot in the pack costs (Position), watts you spend for nothing (Holding, Blocked), the gap and left/right to the wheel, and spoken calls for the pack, climbs, the finish and power-ups. Records your rides for a free report at caffecter.com, and can run OBS with the race.",
-    "version": "0.79.1",
+    "version": "0.89.0",
     "author": "PaulCurtis5227",
     "web_root": "pages",
     "windows": [
@@ -11,7 +11,7 @@
             "file": "pages/meters.html",
             "id": "director-sportif-meters",
             "name": "Director Sportif",
-            "description": "Runs the Director Sportif: one line of what to do now (the call and the meters' advice), Record and Mark. Keep it open: the Grid shows its meters (settings: the gear; right-click the window to show it)",
+            "description": "Runs the Director Sportif: one line of what to do now (the call and the meters' advice) and Record; more buttons show while the mouse is over it. Keep it open: the Grid shows its meters (settings: the gear; right-click the window to show it)",
             "overlay": true,
             "frame": false,
             "default_bounds": {

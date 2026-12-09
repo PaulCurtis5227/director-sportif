@@ -88,6 +88,7 @@
  */
 
 import {RHO, G} from './engine/model/constants.mjs';
+import {heightOf} from './engine/model/physics.mjs';
 import {freshEntries, DraftClassifier} from './engine/riders-live.mjs';
 import {wheelsAhead, gapBehind} from './engine/wheels.mjs';
 import {RoadGaps} from './engine/road-gaps.mjs';
@@ -718,7 +719,7 @@ export class MeterEngine {
         const tuckSoonS = me.self ? this.tuckIn(s, tuck0 && tuck0.state === 'build' ? tuck0.needKmh : null, {model, ahead: roadAhead}) : null;
         const tuck = tuck0 && tuck0.state === 'build' ? {...tuck0, inS: tuckSoonS} : tuck0;
         if (me.self) {
-            this.tuckDrag.update({wt: s.worldTime, v, alt: s.altitude, dist: s.distance, power, massKg: model.massKg,
+            this.tuckDrag.update({wt: s.worldTime, v, alt: heightOf(s), dist: s.distance, power, massKg: model.massKg,
                                   crr: model.crr, kind: settling ? null : TuckDrag.kind(tuck, tuckIn), powerUp: s.activePowerUp});
         }
 
@@ -992,6 +993,14 @@ export class MeterEngine {
             // split: the target is the bunch, never less than you ride now, no "coast" (levels.mjs splitPower)
             powerLevel = split ? splitPower(levelOn ? pl : null, {rateMps: split.rateMps, v, massKg: model.massKg, power}) : levelOn ? pl : null;
         }
+        // v0.80.0 (2026-12-06 Crit Cross, the user: "the power meter would go to coast, then I would hear close up"): "close
+        // up" only while the Power level agrees. Off the back / dangling look only at the gap (and dangling at 2 s of it
+        // closing); the Power level predicts from your power and speed that you are already closing, so 5 of the race's
+        // 10 "close up" came with it at hold, take off 40–60 W, or coast (research/2026-12-06/closeup-vs-coast.mjs).
+        // While it says hold or less, the state is 'closing' (no word); the call comes if it asks for more again.
+        const levelEases = !!powerLevel && powerLevel.word !== 'jump' &&
+            (powerLevel.word === 'coast' || (Number.isFinite(powerLevel.diffW) && powerLevel.diffW <= 0));
+        const closeUp = offBack ? 'off-back' : pos.state === 'close-up' ? 'close-up' : null;
         const ds = {
             ts: s.worldTime,
             gapM: inline ? inline.gap : null,
@@ -1065,7 +1074,8 @@ export class MeterEngine {
             draftless,
             // state codes for the data object (ds-data.mjs buildData; docs/DS-DATA.md)
             // before a climb your spot near the front is the plan: no "sit in" against "hold spot" (v0.60.1, 2026-11-07 1:13:14)
-            positionState: pos.state === 'split' ? 'split' : offBack ? 'off-back' : pos.state === 'sit-in' && climb && climb.state ? 'good' : pos.state,
+            positionState: pos.state === 'split' ? 'split' : closeUp && levelEases ? 'closing' : offBack ? 'off-back' :
+                pos.state === 'sit-in' && climb && climb.state ? 'good' : pos.state,
             demandW,
             level,
             powerLevel,
@@ -1166,7 +1176,7 @@ export class MeterEngine {
             this.holding.reset();
         }
         if (settling) this.holding.reset();
-        const w = this.holding.update({wt: s.worldTime, v, alt: s.altitude, power, massKg: model.massKg,
+        const w = this.holding.update({wt: s.worldTime, v, alt: heightOf(s), power, massKg: model.massKg,
                                        steadyW: c.aero + c.roll - (s.draft || 0) + packW + spot.groupW,   // no fore/aft term since v0.73.0: the box is off while you drop back (box-crowd.mjs)
                                        powerUp: s.activePowerUp || (settling ? 'TELEPORT' : null), coffee: s.coffeeStop},
                                       L.size >= 3 ? HOLD_PACK_S : HOLD_PAIR_S);
