@@ -125,7 +125,7 @@ export const language = () => current;
 const P = (id, en, more = {}) => ({id, en, ...more});
 export const PHRASES = [
     // tile names (the Grid's and Sauce's field names; a name you typed for a tile is never translated)
-    P('tile.position', 'Position'), P('tile.holding', 'Holding'), P('tile.pack', 'Pack cost'), P('tile.net', 'Net draft'),
+    P('tile.position', 'Position'), P('tile.holding', 'Holding'), P('tile.pack', 'Pack cost'), P('tile.net', 'Net draft'), P('tile.bump', 'Contact'),
     P('tile.blocked', 'Blocked'), P('tile.passing', 'Passing'), P('tile.gap', 'Wheel gap'), P('tile.gap-est', 'Est. wheel gap'),
     P('tile.side', 'L/R'), P('tile.tuck', 'Tuck'), P('tile.tuck-drag', 'Tuck drag'), P('tile.cda', 'CdA'), P('tile.surface', 'Surface'),
     P('tile.frc', 'FRC'), P('tile.demand', 'Demand'), P('tile.burrito', 'Burritos'), P('tile.group', 'Group'),
@@ -164,10 +164,16 @@ export const PHRASES = [
     P('c.bridge-now', 'bridge now'), P('c.bridge-last', 'last chance to bridge'), P('c.bridge-climb', 'bridge on the climb'),
     P('c.bridge', 'bridge'), P('c.bridge-far', 'too far to bridge'), P('c.attack', 'attack'), P('c.hold-w', 'hold {n}'),
     P('c.made-it', 'made it'),
+    P('c.togo-min', '{n} minutes to go'), P('c.togo-1min', '1 minute to go'), P('c.togo-s', '{n} seconds to go'),
     P('c.swap-coast', 'coast to a stop'), P('c.swap-now', 'swap now'), P('c.swap-go', 'go go go'),
     // the plan check at an event's start (v0.87.0, intent.mjs ask)
     P('c.plan-pick', 'pick your plan'), P('c.plan-save', 'plan: save energy?'), P('c.plan-cover', 'plan: cover moves?'),
     P('c.plan-front', 'plan: ride at the front?'), P('c.plan-make-group', 'plan: make the group?'),
+    // pen reminders (v0.92.0, reminders.mjs reminderText): a name is the bike / wheels / card as set or loaded
+    P('r.bike', 'bike: {names}?'), P('r.bike-q', 'bike?'), P('r.wheels', 'wheels: {names}?'), P('r.wheels-q', 'wheels?'),
+    P('r.card', 'race card: {names}?'), P('r.no-card', 'no race card?'), P('r.hr', 'heart rate: {n}?'),
+    P('r.no-hr', 'no heart rate?'), P('r.jersey', 'jersey?'),
+    P('c.start-in', 'start in {n} seconds'),   // v0.92.0: in the pen
     P('c.join-min', 'join in {n} minutes'), P('c.join-1min', 'join in 1 minute'), P('c.join-now', 'join now: {n} seconds'),
     P('c.next-min', 'next event in {n} minutes'), P('c.next-1min', 'next event in 1 minute'), P('c.next-s', 'next event: {n} seconds'),
     // a call's seconds (calls.mjs callWords): "steep in 25 for 10"

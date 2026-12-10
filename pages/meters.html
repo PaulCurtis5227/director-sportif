@@ -41,6 +41,10 @@
             <div class="text"></div>
             <div class="row"><select title="Your bike type"></select><button class="ok">Right</button></div>
         </div>
+        <!-- pen reminders (v0.92.0, meters.mjs reminderChecker): one at a time in the pen, until Yes; gone at the start -->
+        <div id="reminder" hidden>
+            <div class="row"><div class="text"></div><button class="yes">Yes</button><button class="yes-all" hidden>Yes to all</button></div>
+        </div>
         <!-- a rider in your race (you or a teammate) with no heart rate: stays until "I know" (meters.mjs hrChecker) -->
         <div id="hr-check" hidden title="Some races disqualify a rider with no heart rate, or halve their points"></div>
         <!-- Sauce has no gaps on this road: stays until "I know" (meters.mjs gapNoter) -->

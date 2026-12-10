@@ -245,6 +245,7 @@ import {MeterEngine} from './meter-engine.mjs';
 import {RoadMap} from './engine/road-map.mjs';
 import {SurfaceLearn} from './engine/surface-learn.mjs';
 import {riderModel, BIKES, DEFAULT_BIKE, WHEELS, DEFAULT_WHEELS} from './rider-model.mjs';
+import {Reminders, reminderList, reminderText, REMINDER_ITEMS, REMINDER_OWN_KEY, READ_S} from './reminders.mjs';
 import {setStyles, windowFitter, options} from './window-ui.mjs';
 import {Speaker} from './engine/speech.mjs';
 import {bikeCheckText} from './engine/bike-check.mjs';
@@ -272,7 +273,7 @@ import {GapNote, sauceOffTag} from './gap-note.mjs';
 import {OutcomeWatch, OUTCOME, OUTCOME_TONES} from './outcome.mjs';
 import {LinkFlow, readLink, writeLink, linkCheck, unlinkSelf, siteUrl, LINK_KEY} from './caffecter-link.mjs';
 import {RideSender, idbSendStore, SEND_STATUS_KEY} from './ride-sender.mjs';
-import {JoinWatch, ServerClock, upcomingSignups, wordsBeforeNumber} from './join-watch.mjs';
+import {JoinWatch, PenStartWatch, ServerClock, upcomingSignups, wordsBeforeNumber} from './join-watch.mjs';
 import {SwapCoach, goSOf} from './swap.mjs';
 import {setLanguage, languageFrom, translate, spoken, LANGUAGE_KEY, LANGUAGE_KEYS, ACCEPT_KEY, LANGS, OVERRIDES_KEY, setOverrides, PHRASES,
         sampleOf, shippedText, phraseProblem, exportOverrides, tooLong} from './i18n.mjs';
@@ -281,7 +282,7 @@ import {Intent, modeOf, MARKS, MODES, PLANS as INTENT_PLANS, ACTIONS} from './in
 import {MarkBuffer, dumpText, dumpName, safeSettings, logText, AFTER_S as MARK_AFTER_S, BEFORE_S as MARK_BEFORE_S} from './mark-dump.mjs';
 import {MarkList, idbMarkStore, MARKS_CHANGED_KEY, installId} from './mark-store.mjs';
 
-export const DS_VERSION = '0.89.0';
+export const DS_VERSION = '0.93.1';
 const SEGMENT_TAIL_S = 15;   // a pass's recording runs this long past the line
 const RESULT_TRIES = 4, RESULT_WAIT_MS = 3000;   // your result: asked up to 4 times, 3 s apart, when the recording stops
 // Zwift's event types with race physics (Sauce src/stats.mjs eventRaceTypes)
@@ -336,6 +337,7 @@ const saveImportedCards = list => localStorage.setItem(IMPORTED_CARDS_KEY, JSON.
 const doc = document.documentElement;
 // The event the bike was last checked for (plain localStorage: picking a bike reloads the window)
 const BIKE_CHECKED_KEY = 'director-sportif-bike-checked';
+const REMINDERS_DONE_KEY = 'director-sportif-reminders-done';   // [subgroup id]: events whose pen reminders were all answered (v0.92.0)
 const HR_ACKED_KEY = 'director-sportif-hr-acked';   // {sg, acks: {athleteId: times}}: "I know" this event (team-hr.mjs)
 const GAP_ACKED_KEY = 'director-sportif-gap-acked';   // the event or day "I know" was pressed for (gap-note.mjs)
 const STALE_MS = 5000;   // no data for this long: waiting for Zwift
@@ -381,6 +383,9 @@ export const SETTING_DEFAULTS = {
     caffecterSite: 'www',      // which site Link to Caffecter links to (caffecter-link.mjs SITES; staging for testing)
     linkName: 'My Zwift computer',   // what the site's account page calls this copy
     sendRaces: false,          // keep my races on caffecter.com: sent while they record (ride-sender.mjs; linked, events only)
+    // pen reminders (v0.92.0, reminders.mjs): each off until ticked in the Reminders tab
+    ...Object.fromEntries(REMINDER_ITEMS.map(it => [it.key, false])),
+    [REMINDER_OWN_KEY]: '',
 };
 
 /*
@@ -473,6 +478,80 @@ function bikeChecker({speak, refit, onBike}) {
             } else if (open && Number.isFinite(s.eventDistance) && s.eventDistance > 500) {
                 close();   // the race is under way
             }
+        },
+    };
+}
+
+/*
+ * Pen reminders (reminders.mjs, v0.92.0): in an event's pen, each reminder switched on in turn, on screen with Yes
+ * (and Yes to all once they were all answered in an earlier entry), said again every 30 s; gone at the start. What was
+ * answered is kept per event, so a reopened window offers Yes to all.
+ */
+function reminderChecker({refit, say, cardName}) {
+    const box = document.querySelector('#reminder');
+    const text = box.querySelector('.text');
+    const yes = box.querySelector('.yes');
+    const yesAll = box.querySelector('.yes-all');
+    const load = () => {
+        try { return JSON.parse(localStorage.getItem(REMINDERS_DONE_KEY)) || []; } catch (e) { return []; }
+    };
+    const rem = new Reminders({done: load()});
+    const keep = () => {
+        try { localStorage.setItem(REMINDERS_DONE_KEY, JSON.stringify([...rem.done].slice(-20))); } catch (e) { /* asks for all again */ }
+    };
+    let shownId = null, last = null, readTimer = null;
+    const close = () => {
+        if (box.hidden) return;
+        box.hidden = true;
+        shownId = null;
+        refit();
+    };
+    const nameOf = (list, id) => {
+        const x = list.find(b => b.id === id);
+        return x ? String(x.label).replace(/\s*\(.*\)\s*$/, '').trim() : null;
+    };
+    yes.addEventListener('click', () => {
+        if (yes.disabled) return;
+        if (shownId && rem.yes(shownId)) keep();
+        shownId = null;
+        if (last) last();
+    });
+    yesAll.addEventListener('click', () => {
+        if (rem.yesAll()) keep();
+        shownId = null;
+        if (last) last();
+    });
+    return {
+        update(me) {
+            if (!me || !me.self || !me.state) return;
+            const get = k => Common.settingsStore.get(k);
+            const s = me.state;
+            const show = (now = Date.now()) => {
+                const r = rem.update({sg: s.eventSubgroupId || null, inPen: inPen(me), list: reminderList(get), now});
+                if (!r) return close();
+                const words = reminderText(r.item, {bike: nameOf(BIKES, get('bike') || DEFAULT_BIKE),
+                                                    wheels: nameOf(WHEELS, get('wheels') || DEFAULT_WHEELS),
+                                                    card: cardName(), hr: s.heartrate});
+                if (r.item.id !== shownId) {   // a new reminder: Yes waits READ_S, time to look before answering
+                    yes.disabled = yesAll.disabled = true;
+                    clearTimeout(readTimer);
+                    readTimer = setTimeout(() => { yes.disabled = yesAll.disabled = false; }, READ_S * 1000);
+                }
+                if (r.item.id !== shownId || text.dataset.words !== words) {
+                    text.textContent = r.item.own ? words : translate(words).text;
+                    text.dataset.words = words;
+                }
+                yesAll.hidden = !r.yesAll;
+                box.title = `Reminder ${r.left > 1 ? `(${r.left} left)` : '(the last)'}: press Yes once you've checked it (it waits ${READ_S} s: time to look). ` +
+                    'Said again every 30 s until you do. Set them in Settings, Reminders';
+                const opened = box.hidden;
+                box.hidden = false;
+                shownId = r.item.id;
+                if (opened) refit();
+                if (r.say) say(words, !!r.item.own);
+            };
+            last = () => show();
+            show();
         },
     };
 }
@@ -658,6 +737,7 @@ export async function main() {
     });
     // Race or not, per event (eventSubgroupId): looked up once; no event = not a race (free ride)
     const eventTypes = new Map();   // subgroup id -> eventType | 'pending' | null (lookup failed)
+    const noDraftSgs = new Map();   // subgroup id -> true when its rules say no drafting (a race of truth; v0.91.0)
     const raceFor = me => {
         // practice race (the user, 2026-10-30: race skills need practice): every ride counts as a race
         if (Common.settingsStore.get('practiceRace')) return true;
@@ -666,7 +746,10 @@ export async function main() {
         if (!eventTypes.has(sg)) {
             eventTypes.set(sg, 'pending');
             Promise.resolve().then(() => Common.rpc.getEventSubgroup(sg))
-                .then(x => x && x.eventId != null ? Common.rpc.getEvent(x.eventId) : null)
+                .then(x => {
+                    noDraftSgs.set(sg, !!(x && Array.isArray(x.rulesSet) && x.rulesSet.includes('NO_DRAFTING')));
+                    return x && x.eventId != null ? Common.rpc.getEvent(x.eventId) : null;
+                })
                 .then(e => eventTypes.set(sg, (e && e.eventType) || null))
                 .catch(e => {
                     eventTypes.set(sg, null);
@@ -683,8 +766,19 @@ export async function main() {
         return modeOf({inEvent: !!sg, eventType: sg ? eventTypes.get(sg) ?? 'pending' : null,
                        practiceRace: !!Common.settingsStore.get('practiceRace')});
     };
+    // a time trial for the director (v0.91.0): the event is a TT or has no drafting, or you set the mode to TT (Intent
+    // buttons); a TT bike or no draft at all the engine sees itself
+    const ttFor = me => {
+        const sg = me && me.state && me.state.eventSubgroupId;
+        if (sg && (eventTypes.get(sg) === 'TIME_TRIAL' || noDraftSgs.get(sg) === true)) return true;
+        try {
+            if (Common.settingsStore.get('intentButtons') && intent.modeSet === 'tt') return true;
+        } catch { /* the intent rows not set up yet */ }
+        return null;
+    };
     const engine = new MeterEngine({
         raceFor,
+        ttFor,
         modelFor: me => riderModel({athlete: me.athlete, bike: settings.bike, wheels: settings.wheels,
                                     socks: settings.aeroSocks, myCda: settings.myCda}),
         // Road surfaces from Zwift's map (dirt, wood, brick… roll slower than pavement)
@@ -705,6 +799,17 @@ export async function main() {
     const hrCheck = hrChecker({watch: {ack: (id, n) => engine.teamHrWatch.ack(id, n)}, refit: () => requestAnimationFrame(fitWindow)});
     const gapNote = gapNoter({refit: () => requestAnimationFrame(fitWindow)});
     const keepNote = keepReminder({refit: () => requestAnimationFrame(fitWindow)});
+    // pen reminders (v0.92.0): said like the plan check, at once, the Reminders call type's own chime / voice
+    const reminderCheck = reminderChecker({refit: () => requestAnimationFrame(fitWindow), cardName: () => (raceCards.card ? raceCards.card.name : null),
+        say: (words, own) => {
+            const how = delivery.reminder;
+            if (!how || !(how.chime || how.voice)) return;
+            const tones = how.chime ? (CALL_TYPES.find(t => t.id === 'reminder') || {}).tones : null;
+            const v = own ? {text: words, lang: undefined} : spoken(translate(words, {spoken: true}).text, {translated: translate(words).translated});
+            if (how.voice) speaker.utter(v.text, {chime: !!tones, tones: tones || undefined, lang: v.lang});
+            else speaker.ding(tones);
+            speechGuard.lastAt = Date.now();
+        }});
     // you promised this race to caffecter.com (PLAN §24): Keep my races on, and linked, so it will go
     const promised = () => !!Common.settingsStore.get('sendRaces') && !!readLink();
     // Calls (calls.mjs): each type delivered as its settings say (text / chime / voice).
@@ -786,7 +891,7 @@ export async function main() {
     let evInfo = {sg: null, ready: Promise.resolve(null), at: 0, done: true, value: null};
     // the race you signed up for, from Sauce's event list (join reminders, v0.67.1): looked at every 30 s, Sauce asked
     // for newer events every 10 min (its own refresh may be slower); errors leave the last answer
-    const joinWatch = new JoinWatch(), serverClock = new ServerClock();
+    const joinWatch = new JoinWatch(), penStart = new PenStartWatch(), serverClock = new ServerClock();
     let nextJoin = null, lastNewer = 0;
     const refreshSignups = async () => {
         try {
@@ -1149,7 +1254,7 @@ export async function main() {
                    done: () => {}});
         saveNow();
     };
-    // "N waiting" in the marks row: opens the settings (Experimental tab: Your marks)
+    // "N waiting" in the marks row: opens the settings (Record tab: Your marks, v0.93.0)
     const showMarksWaiting = () => {
         const b = document.querySelector('#drawer button.marks-waiting');
         if (!b) return;
@@ -1209,7 +1314,7 @@ export async function main() {
                     const a = document.querySelector('a.open-settings');
                     if (!a) return;
                     const href = a.getAttribute('href');
-                    a.setAttribute('href', `${href.split('#')[0]}&marks#experimental-tab`);
+                    a.setAttribute('href', `${href.split('#')[0]}&marks#record-tab`);
                     try { a.click(); } finally { a.setAttribute('href', href); }
                 });
                 marksRow.append(w);
@@ -1562,7 +1667,9 @@ export async function main() {
             }
             intentNote(intent.update(lastTick));
         }
-        bikeCheck.update(r.me);
+        // the pen reminders' bike question covers the bike check (v0.92.0): one question, not two
+        if (!Common.settingsStore.get('reminderBike')) bikeCheck.update(r.me);
+        reminderCheck.update(r.me);
         hrCheck.update(r.me, r.ds && r.ds.teamHr);
         const sgNow = r.me && r.me.state && r.me.state.eventSubgroupId;
         gapNote.update(r.me, r.ds && r.ds.gapSource, sgNow && evInfo.sg === sgNow && evInfo.value ? evInfo.value.sauceOff : null);
@@ -1571,6 +1678,12 @@ export async function main() {
         if (r.me && r.me.self && r.me.state) serverClock.observe(r.me.state.worldTime);
         // on Zwift's countdown, early by the time its number takes to reach you (v0.71.1; join-watch.mjs ZWIFT_AHEAD_S)
         if (r.ds && r.me && r.me.self) r.ds.join = joinWatch.update({now: serverClock.now(), next: nextJoin, mySg: r.me.state.eventSubgroupId || null, leadS: joinLeadS});
+        // in your pen: "start in 10 seconds" (v0.92.0, the user: "Sometimes you get distracted"), the join call's sound
+        if (r.ds && r.me && r.me.self) {
+            const sgP = r.me.state.eventSubgroupId || null, st = sgP ? eventStart(sgP) : null;
+            const ps = penStart.update({now: serverClock.now(), sg: sgP, inPen: inPen(r.me), startMs: Number.isFinite(st) ? st : null, leadS: joinLeadS});
+            if (ps && !r.ds.join) r.ds.join = ps;
+        }
         // the bike swap you started (Swap button): each step said the moment it comes (its own sound, not the
         // announcer's 6 s gap: "go go go" 3 s after "swap now"), logged into the recording to measure the practice
         if (r.ds && r.me && r.me.self) {
@@ -2031,6 +2144,29 @@ function initMarkList() {
     render();
 }
 
+/*
+ * Experimental features are switched on in the Experimental tab; their settings sit where they would as real
+ * features, shown only while the feature is on (v0.93.0; the user, 2026-12-09: "their setting should be where ever they
+ * would be if they were real features, just not visible if the feature is not enabled"). Other languages (the terms
+ * accepted) -> the Language tab; Mark buttons -> the Record tab's Marks (sending, right away, Your marks).
+ */
+function showExperimental() {
+    const store = Common.settingsStore;
+    const show = () => {
+        const lang = store.get(ACCEPT_KEY) === true;
+        const head = document.querySelector('#settings header.tabs .tab[data-id="language"]');
+        if (head) {
+            head.hidden = !lang;
+            // switched off while its tab was open: back to Experimental, where the switch is
+            if (!lang && head.classList.contains('active')) document.querySelector('#settings header.tabs .tab[data-id="experimental"]').click();
+        }
+        const marks = document.querySelector('.marks-section');
+        if (marks) marks.hidden = !store.get('markButtons');
+    };
+    show();
+    store.addEventListener('set', ev => { if (ev.data.key === ACCEPT_KEY || ev.data.key === 'markButtons') show(); });
+}
+
 function initExperimental() {
     const note = document.querySelector('.lang-voice-note');
     const btn = document.querySelector('button.lang-try');
@@ -2046,7 +2182,7 @@ function initExperimental() {
         const voices = synth && synth.getVoices && lang !== 'en' ?
             synth.getVoices().filter(v => String(v.lang || '').toLowerCase().startsWith(L.voice.split('-')[0])) : [];
         const chosen = store.get(LANGUAGE_KEY);
-        note.textContent = chosen && chosen !== 'en' && store.get(ACCEPT_KEY) !== true ? 'Tick "I understand and accept" above to switch it on.' :
+        note.textContent = chosen && chosen !== 'en' && store.get(ACCEPT_KEY) !== true ? 'Tick "Other languages: I understand and accept" in the Experimental tab to switch it on.' :
             custom && lang === 'en' ? 'Give your language its code (two letters, e.g. ca) to start.' :
             lang === 'en' ? '' : voices.length ? `${L.label} voice: ${voices[0].name}${voices.length > 1 ? ` (and ${voices.length - 1} more)` : ''}.` :
             `Windows has no voice for ${L.label} (${L.voice}): the words would be read by an English one. Add one in Windows Settings → Time & language → Speech → Add voices, then restart Sauce.`;
@@ -2239,14 +2375,15 @@ export async function settingsMain() {
     document.querySelector('select[name="swapBike"]').innerHTML = '<option value="">Don\'t change the bike</option>' + options(BIKES, null);
     document.querySelector('select[name="swapWheels"]').innerHTML = '<option value="">Same wheels</option>' + options(WHEELS, null);
     // one small form per tab (Sauce's own settings window does the same); each binds its fields to the settings
-    for (const id of ['you', 'calls', 'record', 'obs', 'look', 'experimental']) {
+    for (const id of ['you', 'calls', 'reminders', 'record', 'marks', 'obs', 'look', 'language', 'experimental']) {
         await Common.initSettingsForm(`form#${id}`)();
     }
     initRaceCardEditor().catch(e => console.warn('race card editor', e));
     initExperimental();
     initMarkList();
+    showExperimental();
     // opened from "N waiting" (?marks): straight to Your marks, with what to do there (the user, 2026-12-07: "I had no
-    // clue what was wanted of me"); waits for Sauce to show the Experimental tab (hidden, it can't scroll)
+    // clue what was wanted of me"); waits for Sauce to show the Record tab (hidden, it can't scroll)
     if (new URLSearchParams(location.search).has('marks')) {
         const box = document.querySelector('.mark-list-box');
         const ask = document.querySelector('.mark-list-ask');

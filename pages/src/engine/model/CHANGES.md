@@ -2,6 +2,20 @@
 
 One line per change to a number: what moved, by how much, and the finding behind it.
 
+## 1.5.0 (2026-12-08)
+
+- No closing brake without draft (box.mjs CLOSING_BRAKE_DRAFTLESS, closingBrakeW {draftless}): your own seconds closing
+  0.5–2 km/h on a wheel in line, road bike with draft +13.4 ± 2.0 W over holding (21 rides); a TT bike in 12 free rides
+  −3..−4 W; the PROJECT 74 in a race of truth (draft off for all) +1..+4 W. Pack cost leaves the brake out when you are
+  draftless. Not yet tested: a road bike in a draft-off event (bike or draft?).
+
+## 1.4.0 (2026-12-08)
+
+- New York's escalators (escalators.mjs findEscalators / escalatorsAsRidden, from caffecter courses/escalators.mjs,
+  same finds on all 50 New York routes): a run of 10%+ steps up to 150 m whose steepest 20 m reaches 18% rides like a
+  3% rise (measured 2026-10-20: Zwift adds ~18.7 W/kg there). The DS's road ahead uses it: on 2026-12-08 Spinfinity
+  the director counted "steep" down to both escalators and called the feather on the first.
+
 ## 1.3.0 (2026-12-06)
 
 - The closing brake (box.mjs CLOSING_BRAKE, closingBrakeDecel, closingBrakeW): closing slowly on a wheel in line costs

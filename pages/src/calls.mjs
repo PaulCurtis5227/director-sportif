@@ -42,11 +42,11 @@ export const CALL_TYPES = [
     {id: 'tuck', label: 'Supertuck', hint: 'fast enough on a descent to tuck: stop pedaling', tones: [990, 990]},
     {id: 'moveUp', label: 'Move up', hint: 'before a climb: move up 60–45 s out, 3–5 km/h faster than the bunch (any line, not out of the draft), then hold the spot',
      tones: [660, 880, 1100]},
-    {id: 'sprint', label: 'Finish', hint: 'the last 1.5 km: your spot, the wind-up, last wheel, when you can go, keep going, ease to FTP / ease off once your place is safe (intermediate sprints too, from the race card), shake a wheel',
+    {id: 'sprint', label: 'Finish', hint: 'the last 1.5 km: your spot, the wind-up, last wheel, when you can go, keep going, ease to FTP / ease off once your place is safe (intermediate sprints too, from the race card), shake a wheel. In a time trial (no draft, a TT bike or a race of truth) none of that: "2 minutes to go", "1 minute to go", "30 seconds to go" (v0.91.0)',
      tones: [1100, 1320, 1100]},
     {id: 'wheel', label: 'Take the wheel', hint: 'the last km, before you can go to the line: a rider coming past 4–8 km/h faster is a wheel to take; "wheel, jump light / medium / hard" at the moment to go (2–3 s before they are level)',
      tones: [1100, 880]},
-    {id: 'powerup', label: 'Power-up', hint: 'at the finish: when to fire the power-up you hold; a feather before a climb, an anvil before a descent (advice only)',
+    {id: 'powerup', label: 'Power-up', hint: 'at the finish: when to fire the power-up you hold; a feather before a climb, an anvil before a descent; in a time trial AERO on the fastest road before the next arch, never kept for the line (advice only)',
      tones: [880, 1320, 1760]},
     {id: 'card', label: 'Race card', hint: 'the race card for this route: scored sprints and KOMs ahead and their line, ' +
      'arches that give a power-up, your notes', tones: [740, 990, 740]},
@@ -60,12 +60,14 @@ export const CALL_TYPES = [
      tones: [990, 660, 990]},
     {id: 'intent', label: 'Plan check', hint: 'with Intent buttons on (Experimental tab): at the start of each event, your plan ("plan: save energy?") or "pick your plan" if you have none; confirm it by pressing the lit plan in the hidden buttons, or pick another. Once per event (v0.87.0)',
      tones: [740, 880]},
+    {id: 'reminder', label: 'Pen reminders', hint: 'in the pen: each reminder you ticked in the Reminders tab (bike, wheels, race card, heart rate, jersey, your own), said again every 30 s until you press Yes (v0.92.0)',
+     tones: [880, 990, 880]},
     {id: 'pacing', label: 'Climb pacing', hint: 'a steep part ahead (when and how long), the top of the climb close',
      tones: [600, 800]},
     {id: 'bend', label: 'Bends', hint: 'their own lane (v0.57.0): every bend, not held back by the other calls. A bend ahead: "right in 6" (be on the right by the bend, 6 s on) when the inside is open and moving over ' +
      'gains ground (after the draft it costs); nothing when you are on the inside already or stuck outside; alone and in the finish too (v0.58.0)',
      tones: [700, 940]},
-    {id: 'join', label: 'Join the race', hint: 'a race you signed up for is about to start and you are not in it yet (warming up on a ' +
+    {id: 'join', label: 'Join the race', hint: 'in the pen: "start in 10 seconds" (v0.92.0). And a race you signed up for is about to start and you are not in it yet (warming up on a ' +
      'free ride): "join in 3 minutes", 2, 1, "join now: 30 seconds"; still riding an earlier event: "next event in 3 minutes" … ' +
      '(v0.67.1, join-watch.mjs; Sauce\'s event list, every signup in turn). Never joins for you',
      tones: [660, 990, 1320]},
@@ -97,7 +99,7 @@ export function deliveryKey(type, how) {
  * Wheel gap tile turns red when you push into the wheel). Step out is heard. Each one a checkbox away.
  */
 export const FRESH_VOICE = ['gap', 'split', 'step', 'moveUp', 'bridge', 'pace', 'pacing', 'sprint', 'powerup', 'card', 'surface', 'burrito', 'teamHr',
-                            'flyer', 'join', 'swap', 'intent'];
+                            'flyer', 'join', 'swap', 'intent', 'reminder'];
 
 /*
  * Defaults for every delivery key, filled in only where a key is missing (meters.mjs applyDefaults), so a rider's own
@@ -126,7 +128,7 @@ export function deliveryDefaults(old = {}) {
         // v0.53.0: only after you press Bridge; v0.55.3: only with a segment card; v0.65.0 flyer (the user asked for it; ~6 an
         // hour of racing): spoken for everyone, existing installs too
         // v0.67.1 join (the user asked for it: "Sometimes I forget/almost forget to join"): spoken for everyone too
-        if (t.id === 'bridge' || t.id === 'pace' || t.id === 'flyer' || t.id === 'join' || t.id === 'swap' || t.id === 'intent') {   // v0.87.0 intent: only with Intent buttons on   // v0.70.0 swap: only after you press Swap
+        if (t.id === 'bridge' || t.id === 'pace' || t.id === 'flyer' || t.id === 'join' || t.id === 'swap' || t.id === 'intent' || t.id === 'reminder') {   // v0.92.0 reminder: only with reminders ticked   // v0.87.0 intent: only with Intent buttons on   // v0.70.0 swap: only after you press Swap
             out[deliveryKey(t.id, 'chime')] = true;
             out[deliveryKey(t.id, 'voice')] = true;
             continue;

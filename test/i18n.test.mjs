@@ -144,7 +144,13 @@ test('the language choice: the Experimental tab\'s global key; the Grid keeps a 
     assert.equal(setLanguage('xx'), 'en');
     const html = fs.readFileSync(new URL('../pages/meters-settings.html', import.meta.url), 'utf8');
     assert.match(html, /we may not get them right/);
-    assert.ok(html.indexOf(`name="${ACCEPT_KEY}"`) < html.indexOf(`name="${LANGUAGE_KEY}"`), 'the terms and the tick come first');
+    // v0.93.0: the tick (with the terms) switches the feature on in the Experimental tab; the choice is in the Language
+    // tab, hidden until then (meters.mjs showExperimental)
+    const exp = html.slice(html.indexOf('class="section tab experimental"'));
+    const langTab = html.slice(html.indexOf('<div class="section tab" data-id="language">'), html.indexOf('class="section tab experimental"'));
+    assert.ok(exp.includes(`name="${ACCEPT_KEY}"`) && /we may not get them right/.test(exp), 'the terms and the tick in Experimental');
+    assert.ok(langTab.includes(`name="${LANGUAGE_KEY}"`) && !exp.includes(`name="${LANGUAGE_KEY}"`), 'the choice in the Language tab');
+    assert.match(html, /data-id="language" hidden>Language</, 'the Language tab hidden until switched on');
     for (const k of [ACCEPT_KEY, LANGUAGE_KEY, CUSTOM_NAME_KEY, CUSTOM_CODE_KEY]) assert.ok(html.includes(`name="${k}"`), `the settings page binds ${k}`);
     for (const v of ['en', 'es', 'pig', 'custom']) assert.ok(html.includes(`<option value="${v}">`));
     assert.match(html, /data-id="experimental">Experimental</);

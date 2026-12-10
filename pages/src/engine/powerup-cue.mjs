@@ -33,6 +33,7 @@
  * FEATHER_BETTER steeper comes (the steepest 30 s just ahead of you slid along a long even drag: fire, ready, fire).
  */
 
+import {G, RHO} from './model/constants.mjs';
 export const AERO_BEST_S = 25;          // seconds from the line
 export const AERO_WINDOW_S = [20, 28];  // FIRE inside this
 export const AERO_WARN_S = 60;          // start the countdown
@@ -382,5 +383,157 @@ export class AnvilPick {
             return {state: 'fire', startM: Math.max(0, toM), dropM: this.target.dropM, text: `FIRE ANVIL NOW — ${dm} m of drop in 15 s`};
         }
         return {state: 'ready', startM: toM, dropM: this.target.dropM, text: `Anvil: fire in ${Math.round(toM)} m, for ${dm} m of drop in 15 s`};
+    }
+}
+
+/*
+ * AERO in a time trial (DS v0.91.0; the user, 2026-12-09: "for a time trial with power ups and races of truth ... We want
+ * to use the power ups we have to get to the end the fastest. If we have enough to sprint we aren't doing it right."):
+ * the 15 s ahead where it saves the most, before the next arch (a TT bike's arch takes it; a road bike's gives a new one
+ * only if your pocket is empty) or the line. AERO cuts your CdA 25%, so it saves a quarter of the air's work: the 15 s
+ * with the most v³ (the fastest road). 12-08 Spinfinity re-ridden (research/2026-12-08/rot-powerups.mjs): on the 54 km/h
+ * descent 3.0 s, 25 s from the line 0.8 s, on an escalator 1.4 s. Not in road races: the finish keeps it there.
+ */
+export const AERO_SEC = 15;
+export const AERO_LOOK_M = 1500;       // the countdown starts when the best 15 s is this close
+export const AERO_FAR_M = 8000;        // how far ahead it looks for a better 15 s
+export const AERO_BETTER = 0.08;       // a 15 s further on this much better (share of v³): keep it for that one
+export const AERO_FIRE_M = 20;         // this close = fire now
+export const AERO_FIRE_AFTER_S = 3;    // AeroPick: "fire" up to this far into it, then spent
+
+/*
+ * Your speed along the road ahead, ridden forward from your speed now at your power (pts [{d, alt}] -> the same with v):
+ * the speed off a descent carries into the flat after it. withSpeeds' steady speeds forget that (12-08 replay: the
+ * 57 km/h run-out at video 26:30 read 52 km/h, the same as a plain 50 km/h stretch two minutes before).
+ */
+export function rideSpeeds(pts, {vNow, power = 0, massKg, cda, crr} = {}) {
+    const p = (pts || []).filter(x => Number.isFinite(x.d) && Number.isFinite(x.alt));
+    // your model's numbers (rider-model.mjs), never a guess here: without them the profile's own speeds
+    if (!p.length || !(vNow > 0) || !(massKg > 0) || !(cda > 0) || !Number.isFinite(crr)) return pts;
+    let v = vNow;
+    return p.map((x, i) => {
+        if (i > 0) {
+            const dd = x.d - p[i - 1].d;
+            if (dd > 0) {
+                const f = Math.max(power, 0) / Math.max(v, 2) - 0.5 * RHO * cda * v * v - massKg * G * (crr + (x.alt - p[i - 1].alt) / dd);
+                v = Math.sqrt(Math.max(4, v * v + 2 * dd * f / massKg));
+            }
+        }
+        return {...x, v};
+    });
+}
+
+/* The 15 s ahead with the most air (Σ v³ dt), from the road profile [{d, v}]: {startM, score, kmh, endM} or null. */
+export function fastestAhead(pts, {vNow = 10, lookM = AERO_LOOK_M, sec = AERO_SEC} = {}) {
+    const p = (pts || []).filter(x => Number.isFinite(x.d));
+    if (p.length < 3) return null;
+    let best = null;
+    for (let i = 0; i + 1 < p.length && p[i].d <= lookM; i++) {
+        let t = 0, air = 0, dist = 0, j = i;
+        for (; j + 1 < p.length && t < sec; j++) {
+            const dd = p[j + 1].d - p[j].d;
+            if (dd <= 0) continue;
+            const vs = Math.max(2, ((p[j].v ?? vNow) + (p[j + 1].v ?? vNow)) / 2);
+            const dt = Math.min(dd / vs, sec - t);
+            air += vs ** 3 * dt;
+            dist += vs * dt;
+            t += dt;
+        }
+        if (t >= sec * 0.66 && (!best || air > best.score * (1 + 1e-9))) {   // a tie: the first
+            best = {startM: p[i].d, score: air * sec / t, kmh: dist / t * 3.6, endM: p[Math.min(j, p.length - 1)].d};
+        }
+    }
+    return best;
+}
+
+/*
+ * held: availablePowerUp; profile: the road ahead [{d, alt, v}]; v: m/s; archM: meters to the next arch (null: not known);
+ * toLineM: meters to the line (null: not known); ride: {power, massKg, cda, crr} to ride the speeds forward (rideSpeeds).
+ * Only for a time trial (the caller decides).
+ */
+export function ttAeroCue({held, profile, v, archM = null, toLineM = null, ride = null}) {
+    if (held !== 'AERO') return none;
+    // ride: {power, massKg, cda, crr}: the speeds ridden forward from yours now (rideSpeeds), else the profile's own
+    const p = ride ? rideSpeeds(profile || [], {vNow: v, ...ride}) : profile || [];
+    const arch = Number.isFinite(archM) && archM > 0 ? archM - AERO_FIRE_M : Infinity;
+    const line = Number.isFinite(toLineM) && toLineM > 0 ? toLineM : Infinity;
+    // fired with at least a few seconds of it left before the line (past the line it does nothing)
+    const limitM = Math.max(0, Math.min(arch, line - AERO_SEC * Math.max(v, 4) * 0.5, AERO_FAR_M));
+    const near = fastestAhead(p, {vNow: v, lookM: Math.min(AERO_LOOK_M, limitM)});
+    const far = fastestAhead(p, {vNow: v, lookM: limitM});
+    if (far && near && far.startM > AERO_LOOK_M && far.score >= near.score * (1 + AERO_BETTER)) {
+        return {state: 'wait', startM: far.startM, kmh: far.kmh, text: `AERO: keep it for ${Math.round(far.kmh)} km/h in ${Math.round(far.startM)} m`};
+    }
+    if (!near) return none;
+    if (near.startM <= AERO_FIRE_M) {
+        return {state: 'fire', startM: near.startM, kmh: near.kmh, score: near.score, text: `FIRE AERO NOW — ${Math.round(near.kmh)} km/h for 15 s`};
+    }
+    return {state: 'ready', startM: near.startM, kmh: near.kmh, score: near.score,
+            text: `AERO: fire in ${Math.round(near.startM)} m, at ${Math.round(near.kmh)} km/h`};
+}
+
+/* The TT AERO cue held still, like AnvilPick: the target kept on the road; passed unused, the next 15 s past it counts. */
+export class AeroPick {
+    constructor() {
+        this.reset();
+    }
+
+    reset() {
+        this.target = null;   // {atM (odo), score, kmh}
+        this.spentUntilM = null;
+    }
+
+    update(cue, {odoM, v = 10} = {}) {
+        if (!cue || !cue.state || !Number.isFinite(odoM)) {
+            this.reset();
+            return cue || none;
+        }
+        // a countdown already running (its target within AERO_LOOK_M) holds: a better 15 s seen far off as you get there
+        // doesn't drop it (12-08 replay: "AERO in 6", then 'wait' for a 50 km/h stretch 459 s on, and no "AERO now")
+        const committed = this.target && this.target.atM - odoM <= AERO_LOOK_M;
+        if (cue.state === 'wait' && !committed) {
+            this.target = null;
+            return cue;
+        }
+        if (cue.state !== 'wait' && this.spentUntilM != null && odoM + cue.startM < this.spentUntilM) return none;
+        if (cue.state !== 'wait' && (!this.target || cue.score >= this.target.score * (1 + AERO_BETTER))) {
+            this.target = {atM: odoM + cue.startM, score: cue.score, kmh: cue.kmh};
+            this.spentUntilM = null;
+        }
+        const toM = this.target.atM - odoM;
+        if (toM < -AERO_FIRE_AFTER_S * Math.max(v, 2)) {
+            this.spentUntilM = this.target.atM + AERO_SEC * Math.max(v, 2);
+            this.target = null;
+            return none;
+        }
+        const kmh = Math.round(this.target.kmh);
+        if (toM <= AERO_FIRE_M) return {state: 'fire', startM: Math.max(0, toM), kmh: this.target.kmh, text: `FIRE AERO NOW — ${kmh} km/h for 15 s`};
+        return {state: 'ready', startM: toM, kmh: this.target.kmh, text: `AERO: fire in ${Math.round(toM)} m, at ${kmh} km/h`};
+    }
+}
+
+/*
+ * The end of a time trial (DS v0.91.0; the user: "a count down to the end. 120, 60, 30 seconds. The rider will know what
+ * to do. FRC is not all that it is cracked up to be in a TT."): each mark said once as you pass it (seconds to the line
+ * along the road ahead), never again in that event.
+ */
+export const TT_END_MARKS = [120, 60, 30];
+export class TtEndCount {
+    constructor() {
+        this.key = null;
+        this.mark = null;
+    }
+
+    /* key: the event (a new one starts over); toLineS: seconds to the line or null. -> the mark passed last, or null */
+    update(key, toLineS) {
+        if (key !== this.key) {
+            this.key = key;
+            this.mark = null;
+        }
+        if (Number.isFinite(toLineS) && toLineS > 0) {
+            const passed = TT_END_MARKS.filter(m => toLineS <= m).at(-1);
+            if (passed != null && (this.mark == null || passed < this.mark)) this.mark = passed;
+        }
+        return this.mark;
     }
 }

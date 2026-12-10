@@ -17,7 +17,7 @@ test('data object v1: every meter present, basics, no call yet', () => {
     assert.equal(d.ts, 1234);
     assert.equal(d.self, true);
     assert.deepEqual(Object.keys(d.meters).sort(),
-        ['blocked', 'burrito', 'cda', 'demand', 'draftBar', 'frc', 'gap', 'group', 'holding', 'level', 'net', 'pack', 'passing', 'position', 'powerLevel', 'side', 'surface', 'tuck']);
+        ['blocked', 'bump', 'burrito', 'cda', 'demand', 'draftBar', 'frc', 'gap', 'group', 'holding', 'level', 'net', 'pack', 'passing', 'position', 'powerLevel', 'side', 'surface', 'tuck']);
     for (const [k, m] of Object.entries(d.meters)) {
         assert.ok('value' in m && 'state' in m && 'level' in m, `${k} has value, state, level`);
         assert.ok(k in VOCAB, `${k} has words`);
@@ -168,4 +168,17 @@ test('the finish: no FRC "low" / "empty", and after your jump only the call in A
     const hold = new Map();
     allWords({ts: 1000, meters, call: null, finale: null}, hold);
     assert.equal(allWords({ts: 2000, meters, call: null, finale: 'sprint'}, hold).text || '', '', 'held words go at the jump');
+});
+
+test('v0.91.0 time trial: AERO countdown on the fastest road, the end marks on the line a few seconds each', async () => {
+    const {directorCalls, ttEndWord, TT_END_SHOW_S} = await import('../pages/src/ds-data.mjs');
+    const aero = directorCalls({aero: {state: 'ready', inS: 32, kmh: 55}}).find(c => c.id === 'powerup');
+    assert.equal(aero.word, 'AERO');
+    assert.equal(aero.in, 30);
+    assert.equal(directorCalls({aero: {state: 'ready', inS: 200}}).filter(c => c.id === 'powerup').length, 0, 'too far out');
+    assert.equal(directorCalls({aero: {state: 'fire'}}).find(c => c.id === 'powerup').word, 'AERO now');
+    assert.deepEqual([120, 60, 30].map(ttEndWord), ['2 minutes to go', '1 minute to go', '30 seconds to go']);
+    const end = directorCalls({ttEnd: {mark: 60, ageS: 1}}).find(c => c.id === 'sprint');
+    assert.equal(end.word, '1 minute to go');
+    assert.equal(directorCalls({ttEnd: {mark: 60, ageS: TT_END_SHOW_S + 1}}).filter(c => c.id === 'sprint').length, 0);
 });

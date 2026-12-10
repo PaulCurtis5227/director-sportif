@@ -64,13 +64,14 @@ export function packSituation(entries, me, lead = null) {
  * are in (any group, a pair too: the box is one rider's): the reported draft it doesn't apply, less MOVE_UP_CREDIT_W per
  * m/s you ride faster than your group of 3+ (L = gap-curve.mjs groupLayout entry, L.vGroup), never below 0. Dropping
  * back needs no term: the box is off while you drop back. Model 1.3.0: + the closing brake there (model/box.mjs
- * closingBrakeW: closing 0.2–2.25 km/h on that wheel, ~20 W at its worst).
+ * closingBrakeW: closing 0.2–2.25 km/h on that wheel, ~20 W at its worst). Model 1.5.0: rider.draftless (no draft: a
+ * TT bike, a draft-off event) = no closing brake.
  */
 export function packCostW(sit, L, v, rider = DEFAULT_RIDER, draftW = 0) {
     if (!sit) return 0;
     const r = {...DEFAULT_RIDER, ...rider};
     const airW = Number.isFinite(v) && v > 0 ? r.cda * 0.5 * RHO * v ** 3 : 0;
-    const box = sit.box && sit.box.share > 0 ? boxW(draftW, airW, sit.box.share) + closingBrakeW(sit.box.closingKmh, r.massKg, v, sit.box.share) : 0;
+    const box = sit.box && sit.box.share > 0 ? boxW(draftW, airW, sit.box.share) + closingBrakeW(sit.box.closingKmh, r.massKg, v, sit.box.share, {draftless: !!r.draftless}) : 0;
     const pack = L && L.size >= 3;
     const up = pack && Number.isFinite(L.vGroup) && Number.isFinite(v) ? Math.max(0, v - L.vGroup) : 0;
     return Math.max(0, box - MOVE_UP_CREDIT_W * up);

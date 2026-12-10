@@ -125,6 +125,12 @@ export const VOCAB = {
         ...COMMON,
         ok: {word: '', help: ''},
     },
+    // v0.90.0: steering into the rail or a rider (Zwift's red shield): the watts it costs, measured (bump.mjs); no words
+    bump: {
+        ...COMMON,
+        none: {word: '', help: 'Not pushing into anything.'},
+        contact: {word: '', help: "Steering into the rail or a rider (Zwift's red shield): it costs watts. Stop steering into it."},
+    },
     blocked: {
         ...COMMON,
         // v0.67.0 (docs/PLAN.md §26): from where the riders are (pack-box.mjs), said before you reach the box; the value is
@@ -267,6 +273,10 @@ export const FEATHER_SOON_PRIORITY = 87.5;
 export const FEATHER_SOON_S = 12;
 export const FEATHER_SOON_FOR_S = 4;
 export const ANVIL_CALL_S = 60;   // the anvil's countdown is called from this many seconds out (v0.72.0)
+export const TT_END_SHOW_S = 8;   // a time trial's "1 minute to go" stays on the line this long (v0.91.0)
+export const TT_END_PRIORITY = 88;   // over the power-up calls: said as you pass each mark
+/* A time trial's countdown mark (engine TtEndCount: 120 / 60 / 30 s) -> its words. */
+export const ttEndWord = mark => (mark >= 120 ? `${Math.round(mark / 60)} minutes to go` : mark === 60 ? '1 minute to go' : `${mark} seconds to go`);
 
 /* Seconds for a call: to 5 s above 20 s, whole seconds below (docs/DS-DATA.md). */
 export function roundIn(secs) {
@@ -386,6 +396,20 @@ export function directorCalls(ds) {
                   in: an.state === 'ready' ? (soon ? 10 : roundIn(an.inS)) : null, for: null,
                   priority: an.state === 'fire' ? FEATHER_FIRE_PRIORITY : soon ? FEATHER_SOON_PRIORITY : 50});
     }
+    // AERO in a time trial (v0.91.0): the fastest 15 s before the next arch or the line; the anvil's words and priorities
+    const ae = ds && ds.aero;
+    if (ae && (ae.state === 'fire' || (ae.state === 'ready' && Number.isFinite(ae.inS) && ae.inS <= ANVIL_CALL_S))) {
+        const soon = ae.state === 'ready' && Number.isFinite(ae.inS) && ae.inS <= FEATHER_SOON_S && ae.inS > FEATHER_SOON_S - FEATHER_SOON_FOR_S;
+        out.push({id: 'powerup', state: soon ? 'aero-soon' : `aero-${ae.state}`, word: ae.state === 'fire' ? 'AERO now' : 'AERO',
+                  in: ae.state === 'ready' ? (soon ? 10 : roundIn(ae.inS)) : null, for: null,
+                  priority: ae.state === 'fire' ? FEATHER_FIRE_PRIORITY : soon ? FEATHER_SOON_PRIORITY : 50});
+    }
+    // a time trial's end (v0.91.0; the user: "a count down to the end. 120, 60, 30 seconds. The rider will know what to
+    // do"): each mark said once as you pass it, on the line TT_END_SHOW_S
+    const te = ds && ds.ttEnd;
+    if (te && Number.isFinite(te.mark) && te.ageS < TT_END_SHOW_S) {
+        out.push({id: 'sprint', state: `end-${te.mark}`, word: ttEndWord(te.mark), in: null, for: null, priority: TT_END_PRIORITY});
+    }
     const n = !draftless && ds && ds.nudge;
     if (n && CALL_WORDS.nudge[n.state]) {
         out.push({id: 'nudge', state: n.state, word: CALL_WORDS.nudge[n.state], in: null, for: null, priority: n.priority});
@@ -500,6 +524,7 @@ export function buildData({me, ds}, {now = Date.now()} = {}) {
             holding: meter('holding', pack(ds.holdingW), common || (ds.holdingState === 'blocked' && ds.blockedStep ? 'room' : ds.holdingState) || 'warming'),
             pack: meter('pack', pack(ds.packW), draftless ? common : ds.packState || common || 'none'),
             net: meter('net', pack(ds.netDraftW), draftless ? common : settling ? 'settling' : 'ok'),
+            bump: meter('bump', pack(ds.bumpW), settling ? 'settling' : ds.bumpState || 'none', {kj: Number.isFinite(ds.bumpKj) ? +ds.bumpKj.toFixed(1) : null}),
             // v0.79.0: net draft as a share of the most you can get, 0..1 (the Draft bar tile: Zwift's blue bar, net); on a
             // TT bike too (the user, 2026-12-04: "it should show what the draft is. In a TTT it should show the draft")
             // v0.79.1: gross = Zwift's own draft on the same scale (the bar's whole length; gross − value = the box, in red)

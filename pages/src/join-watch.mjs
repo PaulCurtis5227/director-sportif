@@ -140,3 +140,39 @@ export class JoinWatch {
         return this.last ? {state: this.last.state, word: this.last.word, at: this.last.at, startMs: this.last.startMs} : null;
     }
 }
+
+/*
+ * The start, called in the pen (v0.92.0; the user, 2026-12-09: "a start in 10 seconds call in the pen. Sometimes you
+ * get distracted"). In your event's pen (in it, not moving), the start known (your subgroup's start, Sauce's
+ * getEventSubgroup): "start in 10 seconds" on Zwift's countdown, early by ZWIFT_AHEAD_S and the voice's lead like the
+ * join reminders. Once per event. Pure: meters.mjs passes Zwift's time and the start.
+ */
+export const START_AT_S = 10;
+export const startWord = S => `start in ${S} seconds`;
+
+export class PenStartWatch {
+    constructor() {
+        this.said = new Set();   // subgroup ids
+        this.last = null;
+    }
+
+    /* now (ms, Zwift's clock), sg (your subgroup), inPen, startMs (or null), leadS (s, or a function of the word) */
+    update({now, sg = null, inPen = false, startMs = null, leadS = 0}) {
+        if (this.last && (now > this.last.until || this.last.sg !== sg)) this.last = null;
+        if (!sg || !inPen || !Number.isFinite(startMs) || this.said.has(sg)) return this.out();
+        const left = (startMs - now) / 1000;
+        if (left < -2) return this.out();   // the start has passed (the DS opened late): nothing
+        const x = typeof leadS === 'function' ? leadS(startWord(START_AT_S)) : leadS;
+        const lead = ZWIFT_AHEAD_S + Math.max(0, Number.isFinite(x) ? x : 0) + JOIN_TICK_S;
+        if (left <= START_AT_S + lead) {
+            this.said.add(sg);
+            this.last = {sg, state: `start-${START_AT_S}`, word: startWord(START_AT_S), at: START_AT_S, startMs,
+                         until: now + JOIN_HOLD_S * 1000};
+        }
+        return this.out();
+    }
+
+    out() {
+        return this.last ? {state: this.last.state, word: this.last.word, at: this.last.at, startMs: this.last.startMs} : null;
+    }
+}

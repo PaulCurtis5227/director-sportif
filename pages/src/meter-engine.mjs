@@ -20,6 +20,8 @@
  *   packNote      one line: what makes the spot cost that
  *   netDraftW     v0.69.0: the draft you really get (W): Zwift's draft (a van's boost in it) less the box's cut (packW
  *                 as computed, a pair too); null settling
+ *   bumpW         v0.90.0: watts wasted bumping now (3 s): steering into the rail or a rider, measured (bump.mjs); bumpState
+ *                 'none' | 'contact' (the Contact tile, named 2026-12-09), bumpKj this ride
  *   netDraftQ     v0.79.0: netDraftW as a share of the most draft you can get (predictedCap at your speed), 0..; null
  *                 settling, slow or without your height and weight (the Draft bar tile)
  *   draftQ        v0.79.1: Zwift's own draft (s.draft) on the same scale: the Draft bar's whole length, the box's cut in red
@@ -89,6 +91,8 @@
 
 import {RHO, G} from './engine/model/constants.mjs';
 import {heightOf} from './engine/model/physics.mjs';
+import {escalatorsAsRidden} from './engine/model/escalators.mjs';
+import {BumpWatch} from './bump.mjs';
 import {freshEntries, DraftClassifier} from './engine/riders-live.mjs';
 import {wheelsAhead, gapBehind} from './engine/wheels.mjs';
 import {RoadGaps} from './engine/road-gaps.mjs';
@@ -147,7 +151,7 @@ import {BendMap, RoadRails, railLanes, lateralSituation, bendCue, bendsAlong, BE
 import {MoveUpCoach, SprintCoach, IntermediateCoach, NudgeCoach, decelAt, ftpKick, sprintWheels, fastCloser, sprintSettled, SETTLED, KEEP_GOING_M, lateralDepth}
     from './engine/director.mjs';
 import {predictedCap, crowdingCue} from './engine/draft-live.mjs';
-import {featherCue, FeatherPick, anvilCue, AnvilPick} from './engine/powerup-cue.mjs';
+import {featherCue, FeatherPick, anvilCue, AnvilPick, ttAeroCue, AeroPick, TtEndCount} from './engine/powerup-cue.mjs';
 import {withSpeeds, secsAlong} from './route-ahead.mjs';
 import {pacingCue, climbAhead, ClimbClock} from './engine/pacing-cue.mjs';
 import {DraftlessWatch} from './draftless.mjs';
@@ -305,7 +309,10 @@ export class MeterEngine {
     constructor({gapCurve = new GapCurve({learn: false}), modelFor = me => riderModel({athlete: me.athlete}), roadMap = null,
                  routeAhead = null, raceCards = null,
                  fitnessFor = me => ({ftpW: me.athlete && me.athlete.ftp, frcJ: FRC_DEFAULT_KJ * 1000}),
-                 raceFor = () => null} = {}) {
+                 raceFor = () => null, ttFor = () => null} = {}) {
+        this.ttFor = ttFor;   // ttFor(me): true in a time trial / race of truth by the event (no drafting, TT type) or your mode
+        this.aeroPick = new AeroPick();   // v0.91.0: AERO in a time trial, at the fastest 15 s before the next arch / the line
+        this.ttEnd = new TtEndCount();    // v0.91.0: "2 minutes / 1 minute / 30 seconds to go" in a time trial
         this.interCoach = new IntermediateCoach();   // ease off / to FTP at a contested intermediate sprint (race card)
         this.fitnessFor = fitnessFor;
         this.raceFor = raceFor;
@@ -390,6 +397,7 @@ export class MeterEngine {
         this.powerLevel = new PowerLevel();   // PLAN §31: the power that gets you to the seat (levels.mjs)
         this.dangleWatch = new DangleWatch();   // last of your group, the wheel opening: "close up" earlier (v0.61.0)   // your wheel: in line, or up to 1 m aside (v0.60.1)
         this.draftlessWatch = new DraftlessWatch();   // you get no draft at all (a TT bike, a time trial): pack calls off
+        this.bumpWatch = new BumpWatch();   // v0.90.0: steering into the rail or a rider
         this.bendLast = null;                 // the bend cue's state last tick (called once it holds two ticks)
         this.sprintCoach = new SprintCoach();
         this.nudgeCoach = new NudgeCoach();
@@ -527,7 +535,7 @@ export class MeterEngine {
         const model = {...base, crr: base.crr + (surface ? surfaceExtraCrr(surface, base.tyre || 'road') : 0)};
         // pack cost priced with your pavement Crr: riders pay the same pack extra on dirt as on pavement (2026-10-30, 6
         // recordings: +0.0022 vs +0.0027 in Crr); with the surface in, a tight spot read 96 W on dirt vs 22 W on pavement
-        const packW = packCostW(sit, L, v, {massKg: model.massKg, cda: model.cda, crr: base.crr}, s.draft || 0);
+        const packW = packCostW(sit, L, v, {massKg: model.massKg, cda: model.cda, crr: base.crr, draftless: !!draftless}, s.draft || 0);
         const c = powerComponents({v, grade: s.grade || 0, massKg: model.massKg, cda: model.cda, crr: model.crr,
                                    draftW: s.draft || 0});
         const spot = spotCost(this.gapCurve, L, c, s, v, me.athleteId, packW);   // the same pack cost as Holding
@@ -535,7 +543,13 @@ export class MeterEngine {
             this.gapFor = me.athleteId;
             this.gapWatch.reset();
             this.demand.reset();
+            this.bumpWatch.reset();
         }
+        // v0.90.0: bumping = steering into the rail or a rider (the red shield): steering, not moving across the road,
+        // and the second's balance over your usual (bump.mjs)
+        const bump = me.self ? this.bumpWatch.update({wt: s.worldTime, roadId: s.roadId, roadPosition: s.roadPosition, steer: s.activeSteer,
+            power, v, height: heightOf(s), massKg: model.massKg, steadyW: c.aero + c.roll - (s.draft || 0) + packW,
+            pause: settling || !!s.activePowerUp || !!s.coffeeStop}) : null;
         const demandW = this.demand.update(s.worldTime, !settling && L.size >= 2 ? packDemandW(c, spot) : null, {v, massKg: model.massKg});
         const gapping = settling ? null : this.gapWatch.update(entries, me, s.worldTime);
         // the riders ahead riding away or splitting (ride-away.mjs): "gap opening" / "group shattering", never "back off",
@@ -632,7 +646,8 @@ export class MeterEngine {
         // learned from the riders ahead. aheadOpen: the road past its end is unknown (the riders' road stops where they
         // are; the map's at a junction off a route), so its end is no climb's top (powerup-cue.mjs topUnseen)
         let roadAhead = null, aheadFrom = null, aheadOpen = false;
-        const speedsOf = pts => withSpeeds(pts, {vFlat: vA, power: this.pace.power, massKg: model.massKg, cda: model.cda,
+        // New York's escalators ride like a 3% rise, not a climb (model 1.4.0; 2026-12-08: "steep" and the feather on one)
+        const speedsOf = pts => withSpeeds(escalatorsAsRidden(pts, s.courseId), {vFlat: vA, power: this.pace.power, massKg: model.massKg, cda: model.cda,
                                                  crr: model.crr, bodyKg: me.athlete?.weight, vNow: v});
         const sections = this.routeAhead ? this.routeAhead.sections(s) : null;
         const zToAlt = me.self ? (this.altScale.update(s), this.altScale.zToAlt()) : null;
@@ -686,13 +701,19 @@ export class MeterEngine {
         // + one lap, the route distance starts over each lap). A free ride otherwise has no line (v0.34.0)
         const finishType = me.remainingType === 'route' && !s.eventSubgroupId && this.raceFor(me) === true ? 'event' : me.remainingType;
         // seconds to the line along the road ahead (its climbs and descents): the last-wheel call is timed by it
-        const inEventFinish = finishType === 'event' && me.remainingMetric === 'distance' && me.remaining > 0 && me.remaining < 3000;
-        const toLineS = inEventFinish ? secsAlong(roadAhead, me.remaining, this.pace.vFlat ?? v) : null;
         // the power-up you hold, on any bike (v0.46.1; the user, 2026-10-26: "if we have a power up yes the call should
         // come": AERO on the Hanzo cut the drag 0.25 -> 0.17). On a TT bike the next arch takes it (tt: race card calls)
         const held = me.gameState ? me.gameState.availablePowerUp || null : null;
         const tt = base.bike === 'tt';
-        const finish = settling || !me.self ? null : this.sprintCoach.update({
+        // a time trial (v0.91.0; the user, 2026-12-09: "We want to use the power ups we have to get to the end the
+        // fastest. If we have enough to sprint we aren't doing it right"): a race event with no draft for you (a TT bike, a
+        // race of truth) or the event / your mode says so. No sprint coach: power-ups by speed, a countdown to the line
+        const ttRace = !!me.self && this.raceFor(me) === true && (draftless || tt || this.ttFor(me) === true);
+        // and every arch counts (the cards' arches): an empty pocket gets a new power-up there, a TT bike's is taken
+        const inEventFinish = finishType === 'event' && me.remainingMetric === 'distance' && me.remaining > 0 &&
+            me.remaining < (ttRace ? 5000 : 3000);
+        const toLineS = inEventFinish ? secsAlong(roadAhead, me.remaining, this.pace.vFlat ?? v) : null;
+        const finish = settling || !me.self || ttRace ? null : this.sprintCoach.update({
             wt: s.worldTime, remaining: me.remaining, remainingMetric: me.remainingMetric, remainingType: finishType,
             v, power, held, bike: base.bike, toLineS,
             group: {size: L.size, ahead: L.ahead, vGroup: L.vGroup}, wheels: sprintWheels(entries, me),
@@ -701,7 +722,7 @@ export class MeterEngine {
             settledFtp: settledFtp(me.remaining, me.remainingMetric === 'distance' && me.remaining < KEEP_GOING_M * 2)});
         // an intermediate sprint on the race card: the same ease calls (the finish's own calls win)
         const line = settling || !me.self || !this.raceCards ? null : this.raceCards.sprintLine(s);
-        const inter = settling || !me.self ? null : this.interCoach.update({
+        const inter = settling || !me.self || ttRace ? null : this.interCoach.update({
             wt: s.worldTime, toLineM: line ? line.toLineM : null, lineKey: line ? line.key : null, v, power, ftpW: fit.ftpW,
             settled: !!line && line.toLineM < KEEP_GOING_M * 2 && sprintSettled(entries, me, line.toLineM),
             settledFtp: !!line && settledFtp(line.toLineM, line.toLineM < KEEP_GOING_M * 2)});
@@ -902,7 +923,7 @@ export class MeterEngine {
         // up the whole climb (to the next arch at most): the route's profile further than the 3 km above (Alpe du Zwift 12 km)
         // the map's off a route (2026-11-04: no route for the event; the riders' road ended 650 m up a 6.8 km climb)
         // v0.72.0: the anvil looks down the whole descent the same way
-        const farHeld = held === 'LIGHTNESS' || held === 'ANVIL';
+        const farHeld = held === 'LIGHTNESS' || held === 'ANVIL' || (ttRace && held === 'AERO');
         let featherRoad = roadAhead, featherOpen = aheadOpen;
         if (me.self && !settling && farHeld && aheadFrom === 'route') {
             const far = this.routeAhead.ahead(s, FEATHER_ROAD_M);
@@ -916,7 +937,7 @@ export class MeterEngine {
         }
         const fc0 = me.self && !settling && featherRoad && held === 'LIGHTNESS' ?
             featherCue({held, profile: featherRoad, v, grade: s.grade || 0, open: featherOpen,
-                        archM: this.raceCards ? this.raceCards.nextArch(s, {tt}) : null}) : null;
+                        archM: this.raceCards ? this.raceCards.nextArch(s, {tt: tt || ttRace}) : null}) : null;
         const fc = this.featherPick.update(fc0, {odoM: s.distance, v});
         // 'wait' too (no call): a steeper part is still ahead, so the finish's "FEATHER at jump" stays quiet (ds-data)
         // the seconds: the climb's speeds, and never faster than you're riding while you climb (2026-10-31: "fire in 4" at
@@ -938,8 +959,19 @@ export class MeterEngine {
         // the anvil you hold (v0.72.0): the 15 s ahead that drops the most (to the bottom of the descent or the next arch):
         // a push of its kilos down the slope (powerup-cue.mjs anvilCue); the seconds at the descent's speeds
         const anvil0 = me.self && !settling && featherRoad && held === 'ANVIL' ?
-            anvilCue({held, profile: featherRoad, v, open: featherOpen, archM: this.raceCards ? this.raceCards.nextArch(s, {tt}) : null}) : null;
+            anvilCue({held, profile: featherRoad, v, open: featherOpen, archM: this.raceCards ? this.raceCards.nextArch(s, {tt: tt || ttRace}) : null}) : null;
         const anvilAt = this.anvilPick.update(anvil0, {odoM: s.distance, v});
+        // AERO in a time trial (v0.91.0): the fastest 15 s before the next arch or the line (powerup-cue.mjs ttAeroCue)
+        const aero0 = me.self && !settling && ttRace && featherRoad && held === 'AERO' ?
+            ttAeroCue({held, profile: featherRoad, v, archM: this.raceCards ? this.raceCards.nextArch(s, {tt: tt || ttRace}) : null,
+                       toLineM: finishType === 'event' && me.remainingMetric === 'distance' ? me.remaining : null,
+                       ride: {power: this.pace.power ?? power, massKg: model.massKg, cda: model.cda, crr: model.crr}}) : null;
+        const aeroAt = this.aeroPick.update(aero0, {odoM: s.distance, v});
+        const aero = aeroAt && aeroAt.state ? {state: aeroAt.state, kmh: aeroAt.kmh ?? null,
+                                               inS: aeroAt.startM == null ? null : secsAlong(featherRoad, aeroAt.startM, v) || 0} : null;
+        const ttEndMark = ttRace && !settling ? this.ttEnd.update(s.eventSubgroupId || null, toLineS) : null;
+        if (ttEndMark !== this.ttEndLast) { this.ttEndLast = ttEndMark; this.ttEndAt = s.worldTime; }
+        const ttEnd = ttEndMark != null ? {mark: ttEndMark, ageS: (s.worldTime - this.ttEndAt) / 1000} : null;
         const anvil = anvilAt && anvilAt.state ? {state: anvilAt.state, dropM: anvilAt.dropM, inS: anvilAt.startM == null ? null : secsAlong(featherRoad, anvilAt.startM, v) || 0} : null;
         // your sideways speed (m/s, + = toward your right) over the last LANE_V_S: a road change starts it over
         const laneNow = (s.roadPosition ?? 0) / UNIT_PER_M * (s.reverse ? -1 : 1);
@@ -1018,6 +1050,9 @@ export class MeterEngine {
             packW: !settling && L.size >= 3 ? packW : null,
             packNote: settling ? SETTLING_NOTE : packCostNote(sit, L),
             netDraftW: settling ? null : Math.max(0, (s.draft || 0) - packW),
+            bumpW: bump && !settling ? bump.w : null,
+            bumpState: bump ? bump.state : 'none',
+            bumpKj: bump ? bump.kj : null,
             netDraftQ: settling || !(cap > 0) || !(v > 3) ? null : Math.max(0, (s.draft || 0) - packW) / (cap * 0.5 * RHO * v ** 3),
             draftQ: settling || !(cap > 0) || !(v > 3) ? null : Math.max(0, s.draft || 0) / (cap * 0.5 * RHO * v ** 3),
             positionW: pos.w,
@@ -1042,7 +1077,7 @@ export class MeterEngine {
             moveUp: climb && climb.state ? {state: climb.state, secs: climb.secs, priority: climb.priority, source: aheadFrom} : null,
             ahead: aheadFrom,
             nudge: nudge && nudge.state ? {state: nudge.state, priority: nudge.priority} : null,
-            surfaceW, surfaceId: surface || null, surfaceAhead, pacing, bend, feather, anvil, bridge: bridgeCall,
+            surfaceW, surfaceId: surface || null, surfaceAhead, pacing, bend, feather, anvil, aero, ttEnd, tt: ttRace, bridge: bridgeCall,
             burrito,
             flyer: flyer ? {riders: flyer.riders, gapS: flyer.gapS, gapM: flyer.gapM, say: flyer.say} : null,
             teamHr: me.self && this.raceFor(me) === true ? this.teamHrWatch.update(entries, me, s.worldTime) : null,

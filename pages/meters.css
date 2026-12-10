@@ -395,7 +395,7 @@ html[data-theme="transparent-dark"] .tile {
 }
 
 /* a rider with no heart rate (meters.mjs hrChecker): red until acknowledged */
-#hr-check, #gap-note, #keep-note {
+#hr-check, #gap-note, #keep-note, #reminder {
     margin: 0.3em 0.4em 0;
     padding: 0.3em 0.5em;
     border-radius: 0.3em;
@@ -419,11 +419,17 @@ html[data-theme="transparent-dark"] .tile {
     color: #222;
 }
 
-#hr-check[hidden], #gap-note[hidden], #keep-note[hidden] {
+/* a pen reminder (meters.mjs reminderChecker): blue, a question to answer before the start */
+#reminder {
+    background: #277da1;
+    color: #fff;
+}
+
+#hr-check[hidden], #gap-note[hidden], #keep-note[hidden], #reminder[hidden], #reminder button[hidden] {
     display: none;
 }
 
-#hr-check .row, #gap-note .row, #keep-note .row {
+#hr-check .row, #gap-note .row, #keep-note .row, #reminder .row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -434,12 +440,16 @@ html[data-theme="transparent-dark"] .tile {
     margin-top: 0.3em;
 }
 
-#hr-check .text, #gap-note .text, #keep-note .text {
+#hr-check .text, #gap-note .text, #keep-note .text, #reminder .text {
     flex: 1 1 14em;
     font-weight: 600;
 }
 
-#hr-check button, #gap-note button, #keep-note button {
+#reminder button:disabled {
+    opacity: 0.45;
+}
+
+#hr-check button, #gap-note button, #keep-note button, #reminder button {
     flex: 0 0 auto;
     font-weight: 600;
 }
@@ -676,40 +686,53 @@ svg .hidden { display: none; }
 svg.gray .lv-draft-track { fill: #ffffff06; stroke: #ffffff22; }
 
 /* the Experimental tab's phrase review (v0.81.0, PLAN §40 step 3) */
-.experimental .lang-review { padding: 0 0.5em 0.5em; }
-.experimental .lang-tools { display: flex; gap: 0.5em; align-items: center; flex-wrap: wrap; margin: 0.4em 0; }
-.experimental .lang-search { flex: 1; min-width: 10em; }
-.experimental .lang-count, .experimental .lang-export-status { opacity: 0.7; font-size: 0.9em; }
-.experimental .lang-list { display: grid; grid-template-columns: minmax(8em, 1fr) minmax(10em, 1.4fr) auto auto; gap: 0.25em 0.4em;
+#settings .lang-review { padding: 0 0.5em 0.5em; }
+#settings .lang-tools { display: flex; gap: 0.5em; align-items: center; flex-wrap: wrap; margin: 0.4em 0; }
+#settings .lang-search { flex: 1; min-width: 10em; }
+#settings .lang-count, #settings .lang-export-status { opacity: 0.7; font-size: 0.9em; }
+#settings .lang-list { display: grid; grid-template-columns: minmax(8em, 1fr) minmax(10em, 1.4fr) auto auto; gap: 0.25em 0.4em;
                            align-items: center; max-height: 55vh; overflow-y: auto; }
-.experimental .lang-group { grid-column: 1 / -1; font-weight: bold; opacity: 0.8; margin-top: 0.5em; font-variant: all-small-caps; }
-.experimental .lang-en { font-size: 0.9em; opacity: 0.85; }
-.experimental .lang-en .lang-id { display: block; font-size: 0.75em; opacity: 0.6; }
-.experimental .lang-row input { width: 100%; box-sizing: border-box; }
-.experimental .lang-row.mine input { border-color: #3c9; }
-.experimental .lang-row.bad input { border-color: #e44; }
-.experimental .lang-note { grid-column: 2 / -1; font-size: 0.8em; color: #fb4; margin-top: -0.2em; }
-.experimental .lang-play, .experimental .lang-undo { padding: 0 0.4em; min-width: 2em; }
+#settings .lang-group { grid-column: 1 / -1; font-weight: bold; opacity: 0.8; margin-top: 0.5em; font-variant: all-small-caps; }
+#settings .lang-en { font-size: 0.9em; opacity: 0.85; }
+#settings .lang-en .lang-id { display: block; font-size: 0.75em; opacity: 0.6; }
+#settings .lang-row input { width: 100%; box-sizing: border-box; }
+#settings .lang-row.mine input { border-color: #3c9; }
+#settings .lang-row.bad input { border-color: #e44; }
+#settings .lang-note { grid-column: 2 / -1; font-size: 0.8em; color: #fb4; margin-top: -0.2em; }
+#settings .lang-play, #settings .lang-undo { padding: 0 0.4em; min-width: 2em; }
 
-/* Your marks (v0.84.0): the Experimental tab's list */
-.experimental .mark-list { display: flex; flex-direction: column; gap: 0.6em; margin: 0.4em 0; }
-.experimental .mark-row { border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; padding: 0.4em 0.5em; }
-.experimental .mark-row.old { border-color: #e9c46a; }
-.experimental .mark-head { font-weight: 600; margin-bottom: 0.3em; }
-.experimental .mark-row textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
-.experimental .mark-tools, .experimental .mark-list-tools { display: flex; gap: 0.4em; align-items: center; margin-top: 0.3em; }
-.experimental .mark-list-status { opacity: 0.8; font-size: 0.9em; }
+/* Your marks (v0.84.0): the Record tab's list (v0.93.0; was Experimental) */
+#settings .mark-list { display: flex; flex-direction: column; gap: 0.6em; margin: 0.4em 0; }
+#settings .mark-row { border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; padding: 0.4em 0.5em; }
+#settings .mark-row.old { border-color: #e9c46a; }
+#settings .mark-head { font-weight: 600; margin-bottom: 0.3em; }
+#settings .mark-row textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+#settings .mark-tools, #settings .mark-list-tools { display: flex; gap: 0.4em; align-items: center; margin-top: 0.3em; }
+#settings .mark-list-status { opacity: 0.8; font-size: 0.9em; }
 
 /* Your marks, opened from "N marks to send": what to do, and a moment's outline so the eye lands there (v0.85.0) */
-.experimental .mark-list-ask {
+#settings .mark-list-ask {
     margin: 4px 0 8px;
     padding: 6px 8px;
     border-radius: 4px;
     background: rgba(255, 200, 60, 0.15);
 }
-.experimental .mark-list-box.attention {
+#settings .mark-list-box.attention {
     outline: 2px solid #e8a33c;
     outline-offset: 4px;
     border-radius: 4px;
     transition: outline-color 0.5s;
+}
+
+/* a tab whose experimental feature is off (v0.93.0): its header hidden (Sauce styles .tab with a display) */
+#settings header.tabs .tab[hidden], #settings .marks-section[hidden] {
+    display: none;
+}
+
+/* the tabs wrap onto a second row (v0.93.1; the user, 2026-12-09: "the settings tabs overflowed the space and there was
+   no indication that there were more off screen"): Sauce's row scrolls sideways with no scrollbar shown, and nine tabs
+   don't fit a 460 px window. Every tab is always in sight; a row's tabs share its width. */
+#settings.tabbed > header.tabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
 }

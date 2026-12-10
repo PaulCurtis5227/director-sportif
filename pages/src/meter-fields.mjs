@@ -109,6 +109,16 @@ export function meterFields({sideUnit = 'ft', imperial = false, current = () => 
         label: () => '',
         suffix: 'W',
     }, {
+        id: 'ds-bump',
+        shortName: 'Contact',
+        longName: 'Contact: watts lost steering into the rail or a rider',
+        tooltip: tip('bump', "Watts you lose pushing into the rail or another rider (Zwift's red shield): you steer but " +
+            "don't move across the road. Measured from your own power and speed, over the last 3 s. Steering with " +
+            'nothing to push against costs nothing and reads 0. 2026-12-08 race: 80–220 W while the shield was up.'),
+        format: watts('bump'),
+        label: () => '',
+        suffix: 'W',
+    }, {
         id: 'ds-position',
         shortName: 'Position',
         longName: 'Position: what your spot costs against the best spot at your speed',

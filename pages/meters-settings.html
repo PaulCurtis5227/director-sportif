@@ -38,9 +38,11 @@
                 <div class="title tab active" data-url-hash="you-tab" data-id="you">You</div>
                 <div class="title tab" data-url-hash="calls-tab" data-id="calls">Calls</div>
                 <div class="title tab" data-url-hash="race-card-tab" data-id="race-card">Race card</div>
+                <div class="title tab" data-url-hash="reminders-tab" data-id="reminders">Reminders</div>
                 <div class="title tab" data-url-hash="record-tab" data-id="record">Record</div>
                 <div class="title tab" data-url-hash="obs-tab" data-id="obs">OBS</div>
                 <div class="title tab" data-url-hash="look-tab" data-id="look">Look</div>
+                <div class="title tab" data-url-hash="language-tab" data-id="language" hidden>Language</div>
                 <div class="title tab" data-url-hash="experimental-tab" data-id="experimental">Experimental</div>
             </header>
 
@@ -143,50 +145,121 @@
                 <div class="card-items"></div>
             </div>
 
-            <form id="record" class="section tab" data-id="record">
-                <div class="hint">Recordings go to Downloads as ds-capture-….ndjson.gz. For other riders where they were,
-                    the draft they got, their power, weight and height, under a random id that's new for every recording
-                    (no names, Zwift ids, cadence, heart rate or FTP); for you, everything. They're stored every 30 s while recording, so a crash
-                    or a closed window loses at most 30 s: the next time this window opens, it saves them.</div>
-                <label title="With a segment card, in a free ride: if nothing is recording, record each pass as a short file of its own, from 600 m before the banner to just past the line. Compare the files to see which way won.">
-                    <key>Record segment passes:</key>
-                    <input type="checkbox" name="recordSegments"/>
+            <form id="reminders" class="section tab" data-id="reminders">
+                <div class="hint">Things to check before a race. Every time you enter an event's pen, each one ticked here
+                    is asked in turn, always in this order: on the Director Sportif's window with a Yes button (it waits 2 s,
+                    time to look), and said again every 30 s until you press it. Enter the pen again and they're asked again, with Yes to all once you've answered them
+                    all. Gone at the start. Sound: Calls tab, Pen reminders.</div>
+                <label title="Asks about the bike set in the You tab (Zwift doesn't tell Sauce which bike you ride): is it the one in your Zwift garage, and is the director's setting right? Replaces the bike check when you join an event">
+                    <key>Correct bike:</key>
+                    <input type="checkbox" name="reminderBike"/>
                 </label>
-                <label title="Start recording when you join an event, stop 2 minutes after the finish (or when Zwift is gone). Record / Stop still work any time.">
-                    <key>Record every event:</key>
-                    <input type="checkbox" name="autoRecordEvents"/>
+                <label title="Asks about the wheels set in the You tab: the ones in Zwift?">
+                    <key>Correct wheels:</key>
+                    <input type="checkbox" name="reminderWheels"/>
                 </label>
-                <label title="Record whenever Zwift data comes, a file per free ride (an event still gets its own file when Record every event is on). Stops when Zwift is gone. A Stop you press holds until you join or leave an event.">
-                    <key>Record all the time:</key>
-                    <input type="checkbox" name="recordAlways"/>
+                <label title="Names the race card the director loaded for this route (or says there is none): the right card for this race?">
+                    <key>Race card:</key>
+                    <input type="checkbox" name="reminderCard"/>
                 </label>
-                <div class="caffecter-link">
-                    <div class="hint">Caffecter: link this Director Sportif to your caffecter.com account. You approve it on
-                        the site (it opens in your browser); the mod never sees your password, and it can only send your
-                        rides there. Unlink here or on your account page.</div>
-                    <label title="What your caffecter.com account page calls this computer">
-                        <key>This computer:</key>
-                        <input type="text" name="linkName" maxlength="40"/>
-                    </label>
-                    <label title="caffecter.com, or its staging site for testing">
-                        <key>Site:</key>
-                        <select name="caffecterSite">
-                            <option value="www">caffecter.com</option>
-                            <option value="staging">staging.caffecter.com</option>
-                        </select>
-                    </label>
-                    <div class="link-row">
-                        <button type="button" class="link-button">Link to Caffecter</button>
-                        <span class="hint link-status"></span>
-                    </div>
-                    <div class="link-code" hidden></div>
-                    <label title="Each event recording goes to your caffecter.com account while it records (every 30 s; what's left after Sauce quits goes the next time this window opens), kept like the report page's &quot;Keep this ride&quot;: your history, research, and riders in the same race getting their report from it with their FIT. Your name, Zwift id and heart rate are taken out first. Needs Record every event and a link.">
-                        <key>Keep my races on caffecter.com:</key>
-                        <input type="checkbox" name="sendRaces"/>
-                    </label>
-                    <div class="hint send-status"></div>
-                </div>
+                <label title="Says your heart rate now (or that there is none): strap on and paired?">
+                    <key>Heart rate:</key>
+                    <input type="checkbox" name="reminderHr"/>
+                </label>
+                <label title="Your team kit, if the race asks for it">
+                    <key>Correct jersey:</key>
+                    <input type="checkbox" name="reminderJersey"/>
+                </label>
+                <label title="Anything else to check, one per line (up to 8), asked after the ones above in your own words">
+                    <key>Your own:</key>
+                    <textarea name="reminderOwn" rows="4" placeholder="one per line, e.g. bottles full" style="width: 100%"></textarea>
+                </label>
             </form>
+
+            <div class="section tab" data-id="record">
+                <form id="record">
+                    <div class="hint">Recordings go to Downloads as ds-capture-….ndjson.gz. For other riders where they were,
+                        the draft they got, their power, weight and height, under a random id that's new for every recording
+                        (no names, Zwift ids, cadence, heart rate or FTP); for you, everything. They're stored every 30 s while recording, so a crash
+                        or a closed window loses at most 30 s: the next time this window opens, it saves them.</div>
+                    <label title="With a segment card, in a free ride: if nothing is recording, record each pass as a short file of its own, from 600 m before the banner to just past the line. Compare the files to see which way won.">
+                        <key>Record segment passes:</key>
+                        <input type="checkbox" name="recordSegments"/>
+                    </label>
+                    <label title="Start recording when you join an event, stop 2 minutes after the finish (or when Zwift is gone). Record / Stop still work any time.">
+                        <key>Record every event:</key>
+                        <input type="checkbox" name="autoRecordEvents"/>
+                    </label>
+                    <label title="Record whenever Zwift data comes, a file per free ride (an event still gets its own file when Record every event is on). Stops when Zwift is gone. A Stop you press holds until you join or leave an event.">
+                        <key>Record all the time:</key>
+                        <input type="checkbox" name="recordAlways"/>
+                    </label>
+                    <div class="caffecter-link">
+                        <div class="hint">Caffecter: link this Director Sportif to your caffecter.com account. You approve it on
+                            the site (it opens in your browser); the mod never sees your password, and it can only send your
+                            rides there. Unlink here or on your account page.</div>
+                        <label title="What your caffecter.com account page calls this computer">
+                            <key>This computer:</key>
+                            <input type="text" name="linkName" maxlength="40"/>
+                        </label>
+                        <label title="caffecter.com, or its staging site for testing">
+                            <key>Site:</key>
+                            <select name="caffecterSite">
+                                <option value="www">caffecter.com</option>
+                                <option value="staging">staging.caffecter.com</option>
+                            </select>
+                        </label>
+                        <div class="link-row">
+                            <button type="button" class="link-button">Link to Caffecter</button>
+                            <span class="hint link-status"></span>
+                        </div>
+                        <div class="link-code" hidden></div>
+                        <label title="Each event recording goes to your caffecter.com account while it records (every 30 s; what's left after Sauce quits goes the next time this window opens), kept like the report page's &quot;Keep this ride&quot;: your history, research, and riders in the same race getting their report from it with their FIT. Your name, Zwift id and heart rate are taken out first. Needs Record every event and a link.">
+                            <key>Keep my races on caffecter.com:</key>
+                            <input type="checkbox" name="sendRaces"/>
+                        </label>
+                        <div class="hint send-status"></div>
+                    </div>
+                </form>
+                <!-- Marks (v0.93.0): shown only with Mark buttons on (Experimental tab) -->
+                <div class="marks-section" hidden>
+                    <form id="marks">
+                        <div class="title">Marks</div>
+                        <label title="Send each mark to Caffecter when you send it from Your marks below. Off until you tick it; nothing leaves your PC before.">
+                            <key>Send what happened to Caffecter:</key>
+                            <input type="checkbox" name="markSend"/>
+                        </label>
+                        <div class="hint mark-consent">A mark is how you tell us the director got something wrong, or right.
+                            When you press one, the Director Sportif keeps the last minute of the ride and what it was
+                            thinking, so we can see exactly what happened and make it better. Before anything leaves your PC
+                            your name, Zwift id, profile and heart rate are taken out, and other riders are already anonymous.
+                            Only we read it, only to improve the Director Sportif, and we delete it after 90 days. No account
+                            is needed. Add a note if you can: one sentence about what you saw helps more than anything else.</div>
+                        <label title="Off: each mark waits in Your marks (below) so you can add a note after the ride, then send or save it. On: it goes at once with no note: sent, when sending is on, else its file to Downloads (after the event if you're in one).">
+                            <key>Don't wait for a note: send (or save) each mark right away:</key>
+                            <input type="checkbox" name="markSaveNow"/>
+                        </label>
+                    </form>
+                <!-- Your marks (v0.84.0, mark-store.mjs): outside the form, as the review list below -->
+                <div class="mark-list-box">
+                    <div class="title">Your marks</div>
+                    <div class="mark-list-ask" hidden><b>Your marks are waiting here.</b> For each one: say what
+                        happened in the box (optional, one sentence is plenty), then press Send (or Save file). Discard
+                        if it was pressed by mistake.</div>
+                    <div class="hint">Each mark keeps the minute before it and 15 s after. Say what happened if you can:
+                        one sentence about what you saw helps more than anything else. Then Send it to us (switch on
+                        "Send what happened to Caffecter" above), or save it to a file (it goes to Downloads, your note
+                        inside). Marks you don't send or save are deleted after two weeks.</div>
+                    <div class="mark-list"></div>
+                    <div class="mark-list-tools">
+                        <button type="button" class="marks-send-all" hidden>Send all</button>
+                        <button type="button" class="marks-save-all" hidden>Save all to files</button>
+                        <button type="button" class="marks-discard-all" hidden>Discard all</button>
+                        <span class="mark-list-status"></span>
+                    </div>
+                </div>
+                </div>
+            </div>
 
             <form id="obs" class="section tab" data-id="obs">
                 <div class="hint">If you record or stream your rides with OBS: the Director Sportif writes when your
@@ -255,51 +328,9 @@
                 </label>
             </form>
 
-            <div class="section tab experimental" data-id="experimental">
-                <form id="experimental">
-                    <div class="hint">Features still being tried, each off until you switch it on. They may change or go
-                        away: tell us how they work for you.</div>
-                    <div class="title">Hidden buttons</div>
-                    <div class="hint">Rows of buttons under the Director Sportif's line, shown only while the mouse is
-                        over its window (it grows to fit them, then shrinks back): out of the way, and off your stream.
-                        For now they only go into your recording, to learn from: the director doesn't act on them.</div>
-                    <label title="A row of marks: press one to say what this moment was (a wrong call, a missed call, a good call, a bend starting, a surface change, or something else). Recording or not, a press keeps the minute before it and 15 s after, with the calls and what the director was doing, so we can see exactly what happened. After the ride, add a note in Your marks below, then send it to us (if you allow it below) or save it to a file. While recording, the mark goes into the recording too.">
-                        <key>Mark buttons:</key>
-                        <input type="checkbox" name="markButtons"/>
-                    </label>
-                    <label title="Send each mark to Caffecter when you send it from Your marks below. Off until you tick it; nothing leaves your PC before.">
-                        <key>Send what happened to Caffecter:</key>
-                        <input type="checkbox" name="markSend"/>
-                    </label>
-                    <div class="hint mark-consent">A mark is how you tell us the director got something wrong, or right.
-                        When you press one, the Director Sportif keeps the last minute of the ride and what it was
-                        thinking, so we can see exactly what happened and make it better. Before anything leaves your PC
-                        your name, Zwift id, profile and heart rate are taken out, and other riders are already anonymous.
-                        Only we read it, only to improve the Director Sportif, and we delete it after 90 days. No account
-                        is needed. Add a note if you can: one sentence about what you saw helps more than anything else.</div>
-                    <label title="Off: each mark waits in Your marks (below) so you can add a note after the ride, then send or save it. On: it goes at once with no note: sent, when sending is on, else its file to Downloads (after the event if you're in one).">
-                        <key>Don't wait for a note: send (or save) each mark right away:</key>
-                        <input type="checkbox" name="markSaveNow"/>
-                    </label>
-                    <label title="A row saying what you're doing: the kind of ride (found from the event; press to correct it), your plan for the race (save energy, cover moves, ride at the front, make the group: kept until you pick another) and what you're doing now (attack, recover, bridging, let them go: lit for a while). Kept in the recording; the director doesn't act on it yet.">
-                        <key>Intent buttons:</key>
-                        <input type="checkbox" name="intentButtons"/>
-                    </label>
-                    <div class="title">Research</div>
-                    <label title="While recording, also keep your own speed, power, altitude, distance, grade and road at every update Sauce sends (up to 5 a second; the recording otherwise keeps one a second). Yours only: no other rider, no heart rate or cadence. About 1 MB more an hour. For research into what happens inside a second.">
-                        <key>Record your own state at every update:</key>
-                        <input type="checkbox" name="recordFast"/>
-                    </label>
+            <div class="section tab" data-id="language">
+                <form id="language">
                     <div class="title">Language</div>
-                    <div class="hint lang-terms">Translations are our best try at helping you race in your own language,
-                        but we may not get them right: a phrase may be wrong, odd, or even rude where you live. If one
-                        is, please don't be angry with us: tell us and we'll fix it. They come as they are, with no
-                        promise that they're correct, and you use them at your own risk; we are not responsible for what
-                        a translation says or for anything that follows from it.</div>
-                    <label title="Needed before any language but English is used.">
-                        <key>I understand and accept:</key>
-                        <input type="checkbox" name="/directorSportifLanguageAccepted"/>
-                    </label>
                     <label title="The Grid's tile names and words, this window's call line and the voice, in this language. Anything not translated stays in English, said by an English voice. Your own tile names and race card notes are never changed.">
                         <key>Language:</key>
                         <select name="/directorSportifLanguage">
@@ -332,24 +363,6 @@
                         make your own: pick "My own language…", give it its name and code, and translate the phrases the
                         same way.</div>
                 </form>
-                <!-- Your marks (v0.84.0, mark-store.mjs): outside the form, as the review list below -->
-                <div class="mark-list-box">
-                    <div class="title">Your marks</div>
-                    <div class="mark-list-ask" hidden><b>Your marks are waiting here.</b> For each one: say what
-                        happened in the box (optional, one sentence is plenty), then press Send (or Save file). Discard
-                        if it was pressed by mistake.</div>
-                    <div class="hint">Each mark keeps the minute before it and 15 s after. Say what happened if you can:
-                        one sentence about what you saw helps more than anything else. Then Send it to us (switch on
-                        "Send what happened to Caffecter" above), or save it to a file (it goes to Downloads, your note
-                        inside). Marks you don't send or save are deleted after two weeks.</div>
-                    <div class="mark-list"></div>
-                    <div class="mark-list-tools">
-                        <button type="button" class="marks-send-all" hidden>Send all</button>
-                        <button type="button" class="marks-save-all" hidden>Save all to files</button>
-                        <button type="button" class="marks-discard-all" hidden>Discard all</button>
-                        <span class="mark-list-status"></span>
-                    </div>
-                </div>
                 <!-- the review list sits outside the form: Sauce binds every input in a settings form to a setting -->
                 <div class="lang-review" hidden>
                     <div class="title lang-review-title">Review the translation</div>
@@ -376,6 +389,40 @@
                         <span class="lang-export-status"></span>
                     </div>
                 </div>
+            </div>
+
+            <div class="section tab experimental" data-id="experimental">
+                <form id="experimental">
+                    <div class="hint">Features still being tried, each off until you switch it on. They may change or go
+                        away: tell us how they work for you.</div>
+                    <div class="title">Hidden buttons</div>
+                    <div class="hint">Rows of buttons under the Director Sportif's line, shown only while the mouse is
+                        over its window (it grows to fit them, then shrinks back): out of the way, and off your stream.
+                        For now they only go into your recording, to learn from: the director doesn't act on them.</div>
+                    <label title="A row of marks: press one to say what this moment was (a wrong call, a missed call, a good call, a bend starting, a surface change, or something else). Recording or not, a press keeps the minute before it and 15 s after, with the calls and what the director was doing, so we can see exactly what happened. After the ride, add a note in Your marks (Record tab, with the other mark settings), then send it to us (if you allow it there) or save it to a file. While recording, the mark goes into the recording too.">
+                        <key>Mark buttons:</key>
+                        <input type="checkbox" name="markButtons"/>
+                    </label>
+                    <label title="A row saying what you're doing: the kind of ride (found from the event; press to correct it), your plan for the race (save energy, cover moves, ride at the front, make the group: kept until you pick another) and what you're doing now (attack, recover, bridging, let them go: lit for a while). Kept in the recording; the director doesn't act on it yet.">
+                        <key>Intent buttons:</key>
+                        <input type="checkbox" name="intentButtons"/>
+                    </label>
+                    <div class="title">Research</div>
+                    <label title="While recording, also keep your own speed, power, altitude, distance, grade and road at every update Sauce sends (up to 5 a second; the recording otherwise keeps one a second). Yours only: no other rider, no heart rate or cadence. About 1 MB more an hour. For research into what happens inside a second.">
+                        <key>Record your own state at every update:</key>
+                        <input type="checkbox" name="recordFast"/>
+                    </label>
+                    <div class="title">Other languages</div>
+                    <div class="hint lang-terms">Translations are our best try at helping you race in your own language,
+                        but we may not get them right: a phrase may be wrong, odd, or even rude where you live. If one
+                        is, please don't be angry with us: tell us and we'll fix it. They come as they are, with no
+                        promise that they're correct, and you use them at your own risk; we are not responsible for what
+                        a translation says or for anything that follows from it.</div>
+                    <label title="Switches other languages on: the Language tab appears, to pick yours. Needed before any language but English is used.">
+                        <key>Other languages: I understand and accept:</key>
+                        <input type="checkbox" name="/directorSportifLanguageAccepted"/>
+                    </label>
+                </form>
             </div>
         </div>
     </body>

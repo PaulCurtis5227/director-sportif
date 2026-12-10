@@ -87,6 +87,18 @@ export function closingBrakeDecel(closingKmh) {
     return 0;
 }
 
-/* The closing brake's cost (W) for massKg (rider + bike) at v (m/s), closing at closingKmh, share = the box share there. */
-export const closingBrakeW = (closingKmh, massKg, v, share = 1) => (Number.isFinite(massKg) && Number.isFinite(v) && v > 0 && share > 0 ?
-    share * closingBrakeDecel(closingKmh) * massKg * v : 0);
+/*
+ * No closing brake without draft (model 1.5.0; docs/FINDINGS.md 2026-12-08; the user: "they disabled braking on TT
+ * bikes, not on 0 draft"). Your own seconds closing 0.5–2 km/h on a wheel 1.25–3 m in line: road bike with draft,
+ * +13.4 ± 2.0 W over holding (21 rides, research/2026-12-08/brake-steer.mjs); a TT bike in 12 free rides (no draft),
+ * −3..−4 W against alone (no-draft-riders.mjs); the PROJECT 74 (a halo road bike) in a race of truth (draft off for
+ * everyone) mid-race +1..+4 W. Every no-brake case had no draft: a TT bike, or a draft-off event. Whether it's the bike
+ * or the draft needs a road bike in a draft-off event; until then: no draft, no brake (a TT bike never drafts).
+ */
+export const CLOSING_BRAKE_DRAFTLESS = false;
+
+/* The closing brake's cost (W) for massKg (rider + bike) at v (m/s), closing at closingKmh, share = the box share there;
+   draftless: you get no draft (a TT bike, a draft-off event: none, CLOSING_BRAKE_DRAFTLESS). */
+export const closingBrakeW = (closingKmh, massKg, v, share = 1, {draftless = false} = {}) =>
+    (draftless && !CLOSING_BRAKE_DRAFTLESS) ? 0 :
+    (Number.isFinite(massKg) && Number.isFinite(v) && v > 0 && share > 0 ? share * closingBrakeDecel(closingKmh) * massKg * v : 0);
