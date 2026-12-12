@@ -91,7 +91,7 @@ test('fallback: English back, untranslated, for anything not in the table or not
     assert.deepEqual(translate('my own note: watch the left turn', es), {text: 'my own note: watch the left turn', translated: false});
     assert.deepEqual(translate('go harder', es), {text: 'go harder', translated: false});
     assert.deepEqual(translate('close up', {table: T, lang: 'en'}), {text: 'close up', translated: false});
-    assert.deepEqual(translate('close up', {lang: 'es'}), {text: 'cierra', translated: true}, 'the shipped draft');
+    assert.deepEqual(translate('close up', {lang: 'es'}), {text: 'cierra hueco', translated: true}, 'the shipped draft');
     assert.equal(tr('', es), '');
     assert.equal(tr(null, es), '');
 });
@@ -161,7 +161,7 @@ test('the language choice: the Experimental tab\'s global key; the Grid keeps a 
         const field = {id: 'ds-gap', shortName: 'Wheel gap', format: () => 1.5, suffix: 'm'};
         assert.equal(slotView(field, {label: 'Hueco'}, {meters: {}}).key, 'Hueco', 'your own name, never translated');
         const v = slotView(field, {}, {meters: {}});
-        assert.equal(v.key, 'Hueco rueda', "the meter's own name, in Spanish");
+        assert.equal(v.key, 'Hueco a rueda', "the meter's own name, in Spanish");
         assert.equal(v.value, '1,5', 'the number with a decimal comma');
     } finally {
         setLanguage('en');
@@ -201,31 +201,31 @@ test('the shipped languages: a reviewed one has every phrase, a draft may miss n
 
 test("a rider's fixes win over the draft; one that drops a slot is ignored", () => {
     try {
-        setOverrides({es: {'w.close-up': 'cierra hueco', 'c.hold-w': 'mantén', 'nope': 'x', 'c.steep': '  '}, xx: {'w.close-up': 'y'}});
-        assert.equal(tr('close up', {lang: 'es'}), 'cierra hueco');
+        setOverrides({es: {'w.close-up': 'cierra el hueco', 'c.hold-w': 'mantén', 'nope': 'x', 'c.steep': '  '}, xx: {'w.close-up': 'y'}});
+        assert.equal(tr('close up', {lang: 'es'}), 'cierra el hueco');
         assert.equal(tr('hold 350', {lang: 'es'}), 'mantén 350', 'the fix lost {n}: the draft stays');
         assert.equal(tr('steep', {lang: 'es'}), 'rampa', 'an empty fix: the draft stays');
         assert.equal(tr('close up', {lang: 'en'}), 'close up');
         const out = exportOverrides('es', {dsVersion: '0.81.0', at: new Date('2026-12-07T12:00:00Z')});
         assert.deepEqual(out, {kind: 'director-sportif-phrases', v: 1, lang: 'es', name: 'Español', ds: '0.81.0', status: 'draft',
-                               at: '2026-12-07T12:00:00.000Z', changes: [{id: 'w.close-up', en: 'close up', was: 'cierra', yours: 'cierra hueco'}]});
+                               at: '2026-12-07T12:00:00.000Z', changes: [{id: 'w.close-up', en: 'close up', was: 'cierra hueco', yours: 'cierra el hueco'}]});
         // the file back into the phrases (scripts/lang-merge.mjs)
         const m = mergePhrases(LANGS.es.phrases, {...out, changes: [...out.changes, {id: 'c.hold-w', en: 'hold {n}', yours: 'mantén'},
                                                                    {id: 'w.gap', en: 'a gap', yours: 'hueco'}, {id: 'gone', en: 'x', yours: 'y'}]});
-        assert.equal(m.phrases['w.close-up'], 'cierra hueco');
-        assert.deepEqual(m.applied, [{id: 'w.close-up', was: 'cierra', now: 'cierra hueco'}]);
+        assert.equal(m.phrases['w.close-up'], 'cierra el hueco');
+        assert.deepEqual(m.applied, [{id: 'w.close-up', was: 'cierra hueco', now: 'cierra el hueco'}]);
         assert.deepEqual(m.skipped.map(s => s.id), ['c.hold-w', 'w.gap', 'gone']);
         assert.match(m.skipped[1].why, /English changed/);
-        assert.equal(LANGS.es.phrases['w.close-up'], 'cierra', 'the shipped phrases left alone');
+        assert.equal(LANGS.es.phrases['w.close-up'], 'cierra hueco', 'the shipped phrases left alone');
         assert.deepEqual(mergePhrases({}, {kind: 'something else'}).skipped[0].why, 'not a Director Sportif phrases file');
     } finally {
         setOverrides({});
     }
-    assert.equal(tr('close up', {lang: 'es'}), 'cierra');
+    assert.equal(tr('close up', {lang: 'es'}), 'cierra hueco');
 });
 
 test("the review list's helpers: shipped text, problems, a sample as a call says it", () => {
-    assert.equal(shippedText('w.close-up', 'es'), 'cierra');
+    assert.equal(shippedText('w.close-up', 'es'), 'cierra hueco');
     assert.equal(shippedText('w.close-up', 'en'), 'close up');
     assert.equal(shippedText('nope', 'es'), null);
     assert.equal(phraseProblem('c.hold-w', 'aguanta {n}'), null);
@@ -235,7 +235,7 @@ test("the review list's helpers: shipped text, problems, a sample as a call says
     assert.deepEqual(sampleOf('c.hold-w', 'es'), {screen: 'mantén 20', say: {text: 'mantén 20', lang: 'es'}});
     assert.deepEqual(sampleOf('say.kmh', 'es').say, {text: '20 kilómetros por hora', lang: 'es'});
     assert.equal(sampleOf('frame.in-for', 'es').screen, 'rampa en 20 durante 10');
-    assert.equal(sampleOf('c.hr-missing', 'es').screen, 'Ana: sin pulso');
+    assert.equal(sampleOf('c.hr-missing', 'es').screen, 'Ana: sin señal de pulso');
     assert.equal(sampleOf('nope', 'es'), null);
     const html = fs.readFileSync(new URL('../pages/meters-settings.html', import.meta.url), 'utf8');
     const form = html.slice(html.indexOf('<form id="experimental">'), html.indexOf('</form>', html.indexOf('<form id="experimental">')));

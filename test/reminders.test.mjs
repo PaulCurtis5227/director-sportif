@@ -55,16 +55,30 @@ test('a second entry asks again, with Yes to all once everything was answered be
     assert.ok(new Reminders({done: [7]}).update({sg: 7, inPen: true, list}).yesAll, 'kept across a reopen');
 });
 
-import {PenStartWatch, ZWIFT_AHEAD_S, JOIN_TICK_S} from '../pages/src/join-watch.mjs';
+import {PenStartWatch, ZWIFT_AHEAD_S, JOIN_TICK_S, penCalls, RAMP_WORD} from '../pages/src/join-watch.mjs';
 
 test('the pen: "start in 10 seconds" once, on Zwift\'s countdown; not outside the pen or once started', () => {
     const w = new PenStartWatch(), start = 100_000, lead = ZWIFT_AHEAD_S + 1 + JOIN_TICK_S;
     assert.equal(w.update({now: start - 30_000, sg: 5, inPen: true, startMs: start, leadS: 1}), null);
     const x = w.update({now: start - (10 + lead) * 1000, sg: 5, inPen: true, startMs: start, leadS: 1});
     assert.equal(x.word, 'start in 10 seconds');
-    assert.equal(w.update({now: start - 10_000, sg: 5, inPen: true, startMs: start, leadS: 1}).word, 'start in 10 seconds', 'held');
+    assert.equal(w.update({now: start - (10 + lead - 2) * 1000, sg: 5, inPen: true, startMs: start, leadS: 1}).word, 'start in 10 seconds', 'held');
+    assert.equal(w.update({now: start - (5 + lead) * 1000, sg: 5, inPen: true, startMs: start, leadS: 1}).word, RAMP_WORD, 'then ramp up power at 5');
     assert.equal(w.update({now: start + 9000, sg: 5, inPen: true, startMs: start, leadS: 1}), null, 'once');
     assert.equal(new PenStartWatch().update({now: start - 12_000, sg: 5, inPen: false, startMs: start}), null, 'not in the pen');
     assert.equal(new PenStartWatch().update({now: start - 12_000, sg: 5, inPen: true, startMs: null}), null, 'start not known');
     assert.equal(new PenStartWatch().update({now: start + 5000, sg: 5, inPen: true, startMs: start}), null, 'opened after the start');
+});
+
+test('the pen calls from your settings: start at your seconds (0 = off), ramp up power at 5', () => {
+    assert.deepEqual(penCalls().map(c => c.word), ['start in 10 seconds', 'ramp up power']);
+    assert.deepEqual(penCalls({startS: 20, ramp: false}).map(c => c.word), ['start in 20 seconds']);
+    assert.deepEqual(penCalls({startS: 0}).map(c => c.word), ['ramp up power']);
+    assert.deepEqual(penCalls({startS: '', ramp: false}), []);
+    assert.deepEqual(penCalls({startS: 5}).map(c => c.word), ['start in 5 seconds'], 'one call at 5 s, not two');
+    assert.deepEqual(penCalls({startS: 999}).map(c => c.at), [60, 5]);
+    const w = new PenStartWatch(), start = 100_000;
+    const x = w.update({now: start - 3000, sg: 9, inPen: true, startMs: start, calls: penCalls({startS: 30})});
+    assert.equal(x.word, RAMP_WORD, 'opened late: only the latest due, not both one after another');
+    assert.equal(w.update({now: start - 2000, sg: 9, inPen: true, startMs: start, calls: penCalls({startS: 30})}).word, RAMP_WORD);
 });

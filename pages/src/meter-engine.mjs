@@ -22,6 +22,8 @@
  *                 as computed, a pair too); null settling
  *   bumpW         v0.90.0: watts wasted bumping now (3 s): steering into the rail or a rider, measured (bump.mjs); bumpState
  *                 'none' | 'contact' (the Contact tile, named 2026-12-09), bumpKj this ride
+ *   altM          v0.96.0: your altitude (m, Zwift's); toTopM the meters of climbing to the climb's top, topInM the road to
+ *                 it (m), null off a climb (altitude.mjs climbTopAhead)
  *   netDraftQ     v0.79.0: netDraftW as a share of the most draft you can get (predictedCap at your speed), 0..; null
  *                 settling, slow or without your height and weight (the Draft bar tile)
  *   draftQ        v0.79.1: Zwift's own draft (s.draft) on the same scale: the Draft bar's whole length, the box's cut in red
@@ -93,6 +95,7 @@ import {RHO, G} from './engine/model/constants.mjs';
 import {heightOf} from './engine/model/physics.mjs';
 import {escalatorsAsRidden} from './engine/model/escalators.mjs';
 import {BumpWatch} from './bump.mjs';
+import {climbTopAhead} from './altitude.mjs';
 import {freshEntries, DraftClassifier} from './engine/riders-live.mjs';
 import {wheelsAhead, gapBehind} from './engine/wheels.mjs';
 import {RoadGaps} from './engine/road-gaps.mjs';
@@ -791,6 +794,10 @@ export class MeterEngine {
                 pacing = {state: 'top', inS: secsAlong(roadAhead, pc.crestM, vAhead)};
             }
         }
+        // v0.96.0: the climb's top (altitude.mjs): meters of climbing left and the road to it, from your route or the map
+        // (exact profiles only: the riders' road has no heights you can trust); on a route a long climb is looked up further
+        const top = me.self && !settling && exactAhead ?
+            climbTopAhead(roadAhead, aheadFrom === 'route' ? maxM => this.routeAhead.ahead(s, maxM) : null) : null;
         // a bend ahead (yours only): take the inside when it pays (bend-live.mjs bendCue)
         let bend = null;
         this.bendDebug = null;   // research: what the bend finder saw this tick (research/2026-11-13/bend-late.mjs)
@@ -1050,9 +1057,11 @@ export class MeterEngine {
             packW: !settling && L.size >= 3 ? packW : null,
             packNote: settling ? SETTLING_NOTE : packCostNote(sit, L),
             netDraftW: settling ? null : Math.max(0, (s.draft || 0) - packW),
-            bumpW: bump && !settling ? bump.w : null,
+            bumpW: bump && !settling ? (bump.state === 'contact' ? bump.w : 0) : null,   // v0.93.2: 0 until it holds
             bumpState: bump ? bump.state : 'none',
             bumpKj: bump ? bump.kj : null,
+            altM: me.self && Number.isFinite(s.altitude) ? s.altitude : null,   // v0.96.0: Zwift's altitude (m)
+            toTopM: top ? top.riseM : null, topInM: top ? top.inM : null,   // v0.96.0: the climb's top (altitude.mjs)
             netDraftQ: settling || !(cap > 0) || !(v > 3) ? null : Math.max(0, (s.draft || 0) - packW) / (cap * 0.5 * RHO * v ** 3),
             draftQ: settling || !(cap > 0) || !(v > 3) ? null : Math.max(0, s.draft || 0) / (cap * 0.5 * RHO * v ** 3),
             positionW: pos.w,

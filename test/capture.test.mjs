@@ -137,3 +137,25 @@ test('fast lines (v0.89.0): your own state once per new worldTime, read back as 
     const html = fs.readFileSync(new URL('../pages/meters-settings.html', import.meta.url), 'utf8');
     assert.match(html.slice(html.indexOf('data-id="experimental"')), /name="recordFast"/);
 });
+
+test('watching a race with no rider of your own (v0.95.0): the watched rider\'s event progress on each tick, as a stand-in', () => {
+    const rec = new CaptureRecorder({meta: {}, now: 1000});
+    const st = (i, extra = {}) => ({worldTime: 5000 + i, roadId: 2, roadCompletion: 1000 + i, speed: 40, power: 250, x: 1, y: 2, ...extra});
+    for (let i = 0; i < 3; i++) {
+        rec.tick(1000 + i * 1000, [
+            {athleteId: 555, watching: true, gapDistance: 0, athlete: {sanitizedFullname: 'Watched Name', weight: 70},
+             state: st(i, {eventSubgroupId: 77, eventDistance: 100 * i, progress: 0.1 * i, laps: 0, routeId: 9, courseId: 6, distance: 900 + i, heartrate: 160})},
+            {athleteId: 556, gapDistance: -2, athlete: {}, state: st(i, {eventSubgroupId: 77, eventDistance: 99 * i})}]);
+    }
+    const text = [rec._metaLine(), ...rec._lines].join('\n');
+    assert.equal(JSON.parse(text.split('\n')[0]).format, 'capture-1.4');
+    assert.ok(!/Watched Name|555|"heartrate"/.test(text), 'no name, Zwift id or heart rate');
+    const cap = readCapture(text);
+    const w = cap.ticks[2].watched;
+    assert.equal(w.id, cap.ticks[2].riders.find(r => r.id === w.id).id, 'the same stand-in as in the riders');
+    assert.deepEqual({sg: w.eventSubgroupId, ed: w.eventDistance, routeId: w.routeId, courseId: w.courseId}, {sg: 77, ed: 200, routeId: 9, courseId: 6});
+    // riding yourself: no w (your own entry says it all)
+    const own = new CaptureRecorder({meta: {}, now: 1000});
+    own.tick(1000, [{athleteId: 1, self: true, watching: false, state: st(0)}, {athleteId: 555, watching: true, state: st(0)}]);
+    assert.ok(!own._lines.some(l => l.includes('"w"')));
+});

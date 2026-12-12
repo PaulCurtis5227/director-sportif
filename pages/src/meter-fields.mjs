@@ -109,6 +109,36 @@ export function meterFields({sideUnit = 'ft', imperial = false, current = () => 
         label: () => '',
         suffix: 'W',
     }, {
+        // v0.96.0 (the user, 2026-12-11: "both, current altitude and m to the top")
+        id: 'ds-alt',
+        shortName: 'Altitude',
+        longName: 'Altitude: where you are, as Zwift has it',
+        tooltip: tip('alt', "Your altitude, Zwift's own (in feet with Sauce's imperial units)."),
+        format: x => {
+            const e = m(x, 'alt');
+            return e && Number.isFinite(e.value) ? String(Math.round(dist(e.value))) : null;
+        },
+        label: () => '',
+        suffix: imperial ? 'ft' : 'm',
+    }, {
+        id: 'ds-totop',
+        shortName: 'To the top',
+        longName: 'To the top: climbing left to the top of this climb',
+        tooltip: tip('totop', 'The meters you still have to climb to the top of the climb you are on, and under it ' +
+            'the road to the top. From your route (looked up to 25 km ahead) or Zwift\'s map; a pause on the way up is ' +
+            'not the top. Blank off a climb or on rollers under 5 m.'),
+        format: x => {
+            const e = m(x, 'totop');
+            return e && Number.isFinite(e.value) ? String(Math.round(dist(e.value))) : null;
+        },
+        label: x => {
+            const e = m(x, 'totop');
+            if (!e || !Number.isFinite(e.inM)) return '';
+            const far = imperial ? e.inM / 1609.344 : e.inM / 1000;
+            return `${fmtShort(far)} ${imperial ? 'mi' : 'km'}`;
+        },
+        suffix: imperial ? 'ft' : 'm',
+    }, {
         id: 'ds-bump',
         shortName: 'Contact',
         longName: 'Contact: watts lost steering into the rail or a rider',

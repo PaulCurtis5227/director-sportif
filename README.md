@@ -39,6 +39,10 @@ Each shows a number, and a word under it when there's something to do ("back off
 - **Surface**: the watts the road under you costs your tires beyond pavement (wood, dirt, cobbles…). Some roads Zwift's map
   calls dirt roll as pavement; the director learns those from your own power and remembers them between rides.
 - **FRC**: your reserve above FTP, from your power ("low", "empty").
+- **Contact**: lit while you steer into a rider or the road edge without moving across (Zwift's red shield), with the
+  watts it costs you (measured against your own riding a moment before) and the total for the ride.
+- **Altitude**: Zwift's altitude where you are. **To the top**: the meters of climbing left to the top of the climb
+  you're on, and the road to it under the number. A short flat bit on the way up isn't the top. Blank off a climb.
 - **Position level** (a drawing, never spoken): where to go and how hard to pedal. You are the mark in the middle; steer
   to the dot, the best seat behind your wheel (wheel gap 3–4 m, in its line). Forward is up: dot up, move up; dot left,
   move left; when the seat is off the tile the dot waits at that edge. The ring lights up when you are there: do
@@ -93,8 +97,20 @@ windows always show it. Times are in seconds, never meters.
 On a bike that gets no draft (a TT bike in a group ride, or any bike in a time trial) the pack calls go quiet by
 themselves after 20 s on a wheel with no draft: no "gap" or "drop back" for a draft you don't get.
 
-When you join an event, the Director Sportif window asks whether its bike type is right (Sauce doesn't say which bike
-you ride); in a time trial a bike that isn't a TT bike turns it red.
+**Time trials and races of truth** (a time trial, a race with drafting off, or you on a TT bike): no sprint coaching;
+AERO is called for the fastest 15 seconds before the next arch or the line ("AERO in 40", "AERO now"), and you hear
+"2 minutes", "1 minute" and "30 seconds to go".
+
+## The start pen
+
+- **Reminders** (settings, Reminders tab; all off until you tick them): bike, wheels, race card, heart rate, jersey and
+  up to 8 of your own. Each time you enter the pen they're asked in turn ("bike: Tron, Zipp 858?") and you answer with
+  the Yes button. Answered them all in an earlier pen entry of the same event? "Yes to all".
+- **Start calls**: "start in 10 seconds" (Calls tab, Start call; 0 turns it off) and "ramp up power" at 5 seconds, on
+  Zwift's own countdown.
+- **Pen test** (Reminders tab): makes it look as if you're in a start pen, with the start in 2 minutes, so you can check
+  your reminders, the start calls, recording and OBS before a race. It "races" 30 seconds and then leaves the event; the
+  recording is never sent anywhere.
 
 ## Install
 
@@ -157,6 +173,9 @@ With **Record every event** on, each event gets its own file, even when you pres
 ends when the event's own starts (5 minutes before the start). A recording you start in an event runs until you stop it.
 No file is saved (no save window) from the start pen to the finish: files that end in between are kept safe and saved
 once you finish or leave the event.
+
+Watching a race without riding (a broadcaster's PC)? The recording notes the watched rider's place in the event too, so
+a ride report can match it to that rider's own file.
 
 ## Burritos
 

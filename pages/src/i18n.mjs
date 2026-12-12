@@ -126,6 +126,7 @@ const P = (id, en, more = {}) => ({id, en, ...more});
 export const PHRASES = [
     // tile names (the Grid's and Sauce's field names; a name you typed for a tile is never translated)
     P('tile.position', 'Position'), P('tile.holding', 'Holding'), P('tile.pack', 'Pack cost'), P('tile.net', 'Net draft'), P('tile.bump', 'Contact'),
+    P('tile.alt', 'Altitude'), P('tile.totop', 'To the top'),
     P('tile.blocked', 'Blocked'), P('tile.passing', 'Passing'), P('tile.gap', 'Wheel gap'), P('tile.gap-est', 'Est. wheel gap'),
     P('tile.side', 'L/R'), P('tile.tuck', 'Tuck'), P('tile.tuck-drag', 'Tuck drag'), P('tile.cda', 'CdA'), P('tile.surface', 'Surface'),
     P('tile.frc', 'FRC'), P('tile.demand', 'Demand'), P('tile.burrito', 'Burritos'), P('tile.group', 'Group'),
@@ -174,6 +175,8 @@ export const PHRASES = [
     P('r.card', 'race card: {names}?'), P('r.no-card', 'no race card?'), P('r.hr', 'heart rate: {n}?'),
     P('r.no-hr', 'no heart rate?'), P('r.jersey', 'jersey?'),
     P('c.start-in', 'start in {n} seconds'),   // v0.92.0: in the pen
+    P('c.ramp-up', 'ramp up power'),           // v0.94.0: in the pen, 5 s before the start
+    P('r.yes', 'Yes'), P('r.yes-all', 'Yes to all'),   // v0.94.0: the reminder box's buttons
     P('c.join-min', 'join in {n} minutes'), P('c.join-1min', 'join in 1 minute'), P('c.join-now', 'join now: {n} seconds'),
     P('c.next-min', 'next event in {n} minutes'), P('c.next-1min', 'next event in 1 minute'), P('c.next-s', 'next event: {n} seconds'),
     // a call's seconds (calls.mjs callWords): "steep in 25 for 10"

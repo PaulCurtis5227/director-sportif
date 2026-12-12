@@ -30,6 +30,14 @@ export const BUMP_SHOW_W = 25;               // 'contact' from this many W (3 s)
 export const BUMP_AVG_S = 3;                 // the reading: the last 3 s
 export const BASE_TAU_S = 60;                // your usual balance: a 60 s running mean of the seconds not pushing
 const MIN_KMH = 15;
+// v0.93.2 (the user, 2026-12-10: "Is it possible to delay it by a second to lower the false positives?"): 'contact'
+// only once the 3 s reading has held BUMP_SHOW_W+ for BUMP_HOLD updates and you are still pushing (a lone noisy second,
+// and the 3 s tail after a push ends, no longer show);
+// and your usual balance starts over after a gap in the data (a new activity, a bike swap through the menus: 12-10 the
+// Hanzo's baseline read the P74 +30 W for 25 s), measuring only once it has BASE_MIN_S of seconds behind it
+export const BUMP_HOLD = 2;
+export const BASE_GAP_S = 10;
+export const BASE_MIN_S = 20;
 export const PEDAL_W = 50;                   // pedaling from this many W (else coasting)
 
 export class BumpWatch {
@@ -38,6 +46,9 @@ export class BumpWatch {
     reset() {
         this.prev = null;
         this.base = {pedal: null, coast: null};   // your usual balance, pedaling and coasting
+        this.baseS = {pedal: 0, coast: 0};         // seconds in each since it (re)started
+        this.streak = 0;
+        this.pushing = false;
         this.recent = [];    // [{wt, w}]
         this.kj = 0;
         this.s = 0;
@@ -45,6 +56,10 @@ export class BumpWatch {
 
     update({wt, roadId, roadPosition, steer, power, v, height, massKg, steadyW, pause = false}) {
         const p = this.prev;
+        // a gap in Zwift's states (seen even while paused or settling): your usual balance starts over
+        if (p && Number.isFinite(wt) && Number.isFinite(p.wt) && wt - p.wt > BASE_GAP_S * 1000) {
+            this.base = {pedal: null, coast: null}; this.baseS = {pedal: 0, coast: 0}; this.recent = []; this.streak = 0;
+        }
         this.prev = {wt, roadId, roadPosition, power, v, height};
         if (pause || !p || !Number.isFinite(wt) || !Number.isFinite(power) || !Number.isFinite(v) || !Number.isFinite(height) ||
             !Number.isFinite(massKg) || !Number.isFinite(steadyW)) return this.reading(wt);
@@ -65,17 +80,24 @@ export class BumpWatch {
         } else if (!pushing) {
             const k = Math.min(1, dt / BASE_TAU_S);
             this.base[mode] = this.base[mode] == null ? left : this.base[mode] + k * (left - this.base[mode]);
-        } else if (this.base[mode] != null) {
+            this.baseS[mode] += dt;
+        } else if (this.base[mode] != null && this.baseS[mode] >= BASE_MIN_S) {
             w = Math.max(0, left - this.base[mode]);
             if (w >= BUMP_SHOW_W) { this.kj += w * dt / 1000; this.s += dt; }
         }
         this.recent.push({wt, w});
+        this.pushing = pushing;
+        this.streak = this.avg(wt) >= BUMP_SHOW_W ? this.streak + 1 : 0;   // readings in a row at BUMP_SHOW_W+
         return this.reading(wt);
     }
 
-    reading(wt) {
+    avg(wt) {
         if (Number.isFinite(wt)) this.recent = this.recent.filter(x => wt - x.wt < BUMP_AVG_S * 1000);
-        const w = this.recent.length ? this.recent.reduce((t, x) => t + x.w, 0) / this.recent.length : 0;
-        return {w, state: w >= BUMP_SHOW_W ? 'contact' : 'none', kj: this.kj, s: this.s};
+        return this.recent.length ? this.recent.reduce((t, x) => t + x.w, 0) / this.recent.length : 0;
+    }
+
+    reading(wt) {
+        const w = this.avg(wt);
+        return {w, state: w >= BUMP_SHOW_W && this.streak >= BUMP_HOLD && this.pushing ? 'contact' : 'none', kj: this.kj, s: this.s};
     }
 }

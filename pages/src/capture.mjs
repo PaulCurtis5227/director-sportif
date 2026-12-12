@@ -29,7 +29,7 @@
 // position: the same place the road fields give, in map terms; gaps on roads Sauce has no map for come from it,
 // road-gaps.mjs, and a replay needs it). x.y like the race cards: y = fields added (older readers still read it),
 // x = an incompatible change (aim: never). Readers go by the header's fields, not this name.
-export const CAPTURE_FORMAT = 'capture-1.3';   // 1.3 (v0.89.0): fast lines (fastFields) may follow the ticks
+export const CAPTURE_FORMAT = 'capture-1.4';   // 1.3 (v0.89.0): fast lines (fastFields) may follow the ticks; 1.4 (v0.95.0): w (watched) on ticks
 export const RIDER_FIELDS = ['worldTime', 'roadId', 'reverse', 'roadCompletion', 'gapCm', 'roadPosition', 'speed100',
                              'draft', 'powerUp', 'power', 'x', 'y'];
 
@@ -47,16 +47,25 @@ export function riderValues(o) {
             Math.round(s.power || 0), Number.isFinite(s.x) ? Math.round(s.x) : null, Number.isFinite(s.y) ? Math.round(s.y) : null];
 }
 
+/*
+ * Watching someone else with no rider of your own (a spectator, a broadcaster: v0.95.0): the watched rider's event
+ * progress, so the site can tell the recording covers a race and match riders' FIT files to it (caffecter
+ * api/given.mjs racesOf, api/fit-match.mjs). Only these numbers: the rider is a stand-in id like everyone else.
+ */
+export const WATCHED_FIELDS = ['eventSubgroupId', 'eventDistance', 'progress', 'laps', 'routeId', 'courseId', 'distance'];
+const watchedValues = s => WATCHED_FIELDS.map(k => (s[k] === undefined ? null : s[k]));
+
 /* A rider's body as Sauce gives it: [weightKg, heightCm], each null when hidden (minors have none). */
 const num = x => (Number.isFinite(x) && x > 0 ? Math.round(x * 10) / 10 : null);
 export const bodyOf = o => [num(o.athlete?.weight), num(o.athlete?.height)];
 
 /*
- * One tick's values, taken now: {me: your entry, riders: [{athleteId, values, body}], call: {id, state, in} | null}.
+ * One tick's values, taken now: {me: your entry, riders: [{athleteId, values, body}], call: {id, state, in} | null,
+ * watched: {athleteId, values} (WATCHED_FIELDS) when you have no entry and watch someone}.
  * The values are plain numbers, so a snapshot kept for a while (the mark buffer) doesn't change when Sauce's objects do.
  */
 export function snapshotOf(entries, call = null) {
-    let me = null;
+    let me = null, watched = null;
     const riders = [];
     for (const o of entries || []) {
         if (!o || !o.state) continue;
@@ -64,9 +73,10 @@ export function snapshotOf(entries, call = null) {
             me = o;
             continue;
         }
+        if (o.watching) watched = {athleteId: o.athleteId, values: watchedValues(o.state)};
         riders.push({athleteId: o.athleteId, values: riderValues(o), body: bodyOf(o)});
     }
-    return {me, riders, call: call ? {id: call.id, state: call.state, in: call.in ?? null} : null};
+    return {me, riders, call: call ? {id: call.id, state: call.state, in: call.in ?? null} : null, watched: me ? null : watched};
 }
 
 const randomId = () => {
@@ -92,7 +102,7 @@ export class CaptureRecorder {
 
     _metaLine() {
         return JSON.stringify({__capture: 1, format: CAPTURE_FORMAT, createdAt: this.startedAt, fields: RIDER_FIELDS,
-                               fastFields: FAST_FIELDS, meta: this.meta});
+                               fastFields: FAST_FIELDS, watchedFields: WATCHED_FIELDS, meta: this.meta});
     }
 
     _id(athleteId) {
@@ -103,14 +113,14 @@ export class CaptureRecorder {
     /* One nearby tick: entries = Sauce's list; call = the Director Sportif's call now (data object), if any. */
     tick(t, entries, call = null) {
         const s = snapshotOf(entries, call);
-        this.tickValues(t, s.me, s.riders, s.call);
+        this.tickValues(t, s.me, s.riders, s.call, s.watched);
     }
 
     /*
      * One tick from values already taken (snapshotOf): me = your entry, riders = [{athleteId, values, body}], call =
      * {id, state, in} or null. The mark buffer (mark-dump.mjs) keeps these and writes a dump through here.
      */
-    tickValues(t, me, riders, call = null) {
+    tickValues(t, me, riders, call = null, watched = null) {
         const rows = [], bodies = [];
         for (const {athleteId, values: v, body: b} of riders) {
             const id = this._id(athleteId);
@@ -128,6 +138,7 @@ export class CaptureRecorder {
         const line = {t, me, r: rows};
         if (call) line.c = [call.id, call.state, call.in ?? null];
         if (bodies.length) line.b = bodies;
+        if (!me && watched) line.w = [this._id(watched.athleteId), ...watched.values];
         this._lines.push(JSON.stringify(line));
         this.ticks++;
     }
@@ -200,7 +211,8 @@ export function readCapture(text) {
             const [weight, height] = body.get(id) || [null, null];
             return {id, ...Object.fromEntries(fields.map((f, i) => [f, full[i]])), weight, height};
         });
-        ticks.push({t: x.t, me: x.me, riders, call: x.c || null});
+        const watched = Array.isArray(x.w) ? {id: x.w[0], ...Object.fromEntries(WATCHED_FIELDS.map((k, i) => [k, x.w[i + 1] ?? null]))} : null;
+        ticks.push({t: x.t, me: x.me, riders, call: x.c || null, ...(watched ? {watched} : {})});
     }
     return {meta: head.meta, fields, ticks, marks, videos, events, fast};
 }

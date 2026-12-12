@@ -131,6 +131,16 @@ export const VOCAB = {
         none: {word: '', help: 'Not pushing into anything.'},
         contact: {word: '', help: "Steering into the rail or a rider (Zwift's red shield): it costs watts. Stop steering into it."},
     },
+    // v0.96.0: altitude (Zwift's) and the climb's top (altitude.mjs); numbers only, no words
+    alt: {
+        ...COMMON,
+        ok: {word: '', help: ''},
+    },
+    totop: {
+        ...COMMON,
+        none: {word: '', help: 'Not on a climb.'},
+        climbing: {word: '', help: 'Meters of climbing left to the top of this climb; under it, the road to the top.'},
+    },
     blocked: {
         ...COMMON,
         // v0.67.0 (docs/PLAN.md §26): from where the riders are (pack-box.mjs), said before you reach the box; the value is
@@ -524,6 +534,8 @@ export function buildData({me, ds}, {now = Date.now()} = {}) {
             holding: meter('holding', pack(ds.holdingW), common || (ds.holdingState === 'blocked' && ds.blockedStep ? 'room' : ds.holdingState) || 'warming'),
             pack: meter('pack', pack(ds.packW), draftless ? common : ds.packState || common || 'none'),
             net: meter('net', pack(ds.netDraftW), draftless ? common : settling ? 'settling' : 'ok'),
+            alt: meter('alt', fin(ds.altM), 'ok'),
+            totop: meter('totop', fin(ds.toTopM), Number.isFinite(ds.toTopM) ? 'climbing' : 'none', {inM: fin(ds.topInM)}),
             bump: meter('bump', pack(ds.bumpW), settling ? 'settling' : ds.bumpState || 'none', {kj: Number.isFinite(ds.bumpKj) ? +ds.bumpKj.toFixed(1) : null}),
             // v0.79.0: net draft as a share of the most you can get, 0..1 (the Draft bar tile: Zwift's blue bar, net); on a
             // TT bike too (the user, 2026-12-04: "it should show what the draft is. In a TTT it should show the draft")

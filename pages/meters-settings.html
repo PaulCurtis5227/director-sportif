@@ -121,6 +121,14 @@
                     <key>Jump lead:</key>
                     <input type="number" name="callLeadS" min="0" max="5" step="0.1" style="--size: 4"/> s
                 </label>
+                <label title="In an event's pen: &quot;start in N seconds&quot; this many seconds before the start, on Zwift's countdown (sound: Join reminders). 0 = off.">
+                    <key>Start call:</key>
+                    <input type="number" name="penStartS" min="0" max="60" step="1" value="10" style="--size: 4"/> s before the start
+                </label>
+                <label title="In an event's pen: &quot;ramp up power&quot; 5 seconds before the start (sound: Join reminders)">
+                    <key>Ramp up power at 5 s:</key>
+                    <input type="checkbox" name="penRamp" checked/>
+                </label>
                 <label title="How long after the window shows a call you hear it: earbuds, a mixer or Bluetooth add a delay. The voice says its seconds that much lower, so the number is right when you hear it. 0 if they arrive together; about 1 if the voice is a second behind the window; negative (say -0.5) if the voice's numbers come out too low.">
                     <key>Audio delay:</key>
                     <input type="number" name="audioDelayS" min="-3" max="5" step="0.1" style="--size: 4"/> s
@@ -174,6 +182,15 @@
                     <key>Your own:</key>
                     <textarea name="reminderOwn" rows="4" placeholder="one per line, e.g. bottles full" style="width: 100%"></textarea>
                 </label>
+                <div class="hint">Pen test: from a free ride, the Director Sportif window acts as if you just entered an
+                    event's pen, with the start in 2 minutes. Everything the pen and the start do runs as in a real
+                    event: these reminders, "start in 10 seconds", the auto-record and OBS with the race (if they're on).
+                    30 s after the start you leave the event, and the recording and OBS stop 2 minutes later, as after a race.
+                    The recording is saved as ds-pentest-… and never sent. Press again to cancel. Keep the Director Sportif window open.</div>
+                <div class="obs-rehearse-row">
+                    <button type="button" class="pen-test">Pen test</button>
+                    <span class="pen-test-status obs-rehearse-status"></span>
+                </div>
             </form>
 
             <div class="section tab" data-id="record">

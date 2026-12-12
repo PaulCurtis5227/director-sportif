@@ -63,3 +63,32 @@ test('2026-12-08 14:17: a shield while coasting reads against your coasting, not
     // back to pedaling: the coasting balance never moved the pedaling one
     assert.ok(ride(b, 10, {steer: true, startWt: 160_000}).w < 1);
 });
+
+test('0.93.2 hold: one noisy second does not show; two in a row do', () => {
+    const b = new BumpWatch();
+    ride(b, 90);
+    let r = ride(b, 1, {steer: true, extra: 240, startWt: 90_000});
+    assert.ok(r.w >= BUMP_SHOW_W, String(r.w));
+    assert.equal(r.state, 'none', 'the first second over');
+    r = ride(b, 1, {steer: true, extra: 240, startWt: 91_000});
+    assert.equal(r.state, 'contact', 'held a second');
+    const b2 = new BumpWatch();
+    ride(b2, 90);
+    ride(b2, 1, {steer: true, extra: 240, startWt: 90_000});
+    assert.equal(ride(b2, 1, {startWt: 91_000}).state, 'none', 'a blip then back to normal');
+});
+
+test('0.93.2 a gap in the data (new activity, bike swap) restarts your usual balance: 20 s before it measures', () => {
+    const b = new BumpWatch();
+    ride(b, 90);                                            // the Hanzo: usual 0
+    // 66 s with no data, then the P74 needs 30 W more than the model every second
+    let r = ride(b, 15, {extra: 30, startWt: 156_000});
+    r = ride(b, 4, {steer: true, extra: 30, startWt: 171_000});
+    assert.equal(r.state, 'none', 'no reading before the new baseline has 20 s');
+    assert.ok(r.w < 1, String(r.w));
+    ride(b, 30, {extra: 30, startWt: 175_000});
+    r = ride(b, 4, {steer: true, extra: 30, startWt: 205_000});
+    assert.ok(r.w < BUMP_SHOW_W, `against the new bike's baseline: ${r.w}`);
+    r = ride(b, 4, {steer: true, extra: 150, startWt: 209_000});
+    assert.equal(r.state, 'contact', 'a real push still shows');
+});

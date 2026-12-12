@@ -273,7 +273,7 @@ import {GapNote, sauceOffTag} from './gap-note.mjs';
 import {OutcomeWatch, OUTCOME, OUTCOME_TONES} from './outcome.mjs';
 import {LinkFlow, readLink, writeLink, linkCheck, unlinkSelf, siteUrl, LINK_KEY} from './caffecter-link.mjs';
 import {RideSender, idbSendStore, SEND_STATUS_KEY} from './ride-sender.mjs';
-import {JoinWatch, PenStartWatch, ServerClock, upcomingSignups, wordsBeforeNumber} from './join-watch.mjs';
+import {JoinWatch, PenStartWatch, ServerClock, upcomingSignups, wordsBeforeNumber, penCalls, START_AT_S} from './join-watch.mjs';
 import {SwapCoach, goSOf} from './swap.mjs';
 import {setLanguage, languageFrom, translate, spoken, LANGUAGE_KEY, LANGUAGE_KEYS, ACCEPT_KEY, LANGS, OVERRIDES_KEY, setOverrides, PHRASES,
         sampleOf, shippedText, phraseProblem, exportOverrides, tooLong} from './i18n.mjs';
@@ -281,8 +281,16 @@ import {DeckSwap, DECK_SWAP_KEY} from './deck-swap.mjs';
 import {Intent, modeOf, MARKS, MODES, PLANS as INTENT_PLANS, ACTIONS} from './intent.mjs';
 import {MarkBuffer, dumpText, dumpName, safeSettings, logText, AFTER_S as MARK_AFTER_S, BEFORE_S as MARK_BEFORE_S} from './mark-dump.mjs';
 import {MarkList, idbMarkStore, MARKS_CHANGED_KEY, installId} from './mark-store.mjs';
+import {PenTest, isPenTestSg} from './pen-test.mjs';
 
-export const DS_VERSION = '0.93.1';
+export const DS_VERSION = '0.96.0';
+// Pen test (v0.94.0, pen-test.mjs): your state made to look like an event's pen; every event lookup goes through evRpc,
+// which answers the fake event's and passes the rest to Sauce
+const penTest = new PenTest();
+const evRpc = penTest.wrapRpc(Common.rpc);
+// settings window -> this window: start / cancel a pen test ({at}); this window -> settings window: its status ({text, active})
+export const PEN_TEST_KEY = 'director-sportif-pen-test';
+export const PEN_TEST_STATUS_KEY = 'director-sportif-pen-test-status';
 const SEGMENT_TAIL_S = 15;   // a pass's recording runs this long past the line
 const RESULT_TRIES = 4, RESULT_WAIT_MS = 3000;   // your result: asked up to 4 times, 3 s apart, when the recording stops
 // Zwift's event types with race physics (Sauce src/stats.mjs eventRaceTypes)
@@ -361,6 +369,8 @@ export const SETTING_DEFAULTS = {
     recordAlways: false,       // and record all the time outside events (a file per free ride; you turn it on)
     recordSegments: true,      // a segment card in a free ride records each pass, a short file of its own, if nothing's recording
     callLeadS: 1.5,            // say a jump this long before the spot: your reaction
+    penStartS: START_AT_S,     // in the pen: "start in N seconds" (v0.94.0; 0 = off)
+    penRamp: true,             // in the pen: "ramp up power" at 5 s (v0.94.0)
     audioDelayS: 0,            // the voice reaches your ears this long after the windows show it (v0.68.1: earbuds, a mixer, Bluetooth; the user: 1 s); negative = before (v0.69.1)
     uturnHoldS: 2.5,           // and a U-turn this much earlier still: how long your button takes (keyboard or Stream Deck 0, Companion, Play, Ride about 2.5)
     practiceRace: false,       // every ride counts as a race: the race-only calls on, the not-a-race ones off
@@ -464,8 +474,8 @@ function bikeChecker({speak, refit, onBike}) {
                 const started = Number.isFinite(s.eventDistance) && s.eventDistance > 1;
                 if (id && !started && checked() !== String(id)) {
                     render();
-                    Promise.resolve().then(() => Common.rpc.getEventSubgroup(id))
-                        .then(x => x && x.eventId != null ? Common.rpc.getEvent(x.eventId) : null)
+                    Promise.resolve().then(() => evRpc.getEventSubgroup(id))
+                        .then(x => x && x.eventId != null ? evRpc.getEvent(x.eventId) : null)
                         .then(e => {
                             if (sg === id && open && e && e.name) {
                                 eventName = e.name;
@@ -541,6 +551,8 @@ function reminderChecker({refit, say, cardName}) {
                     text.textContent = r.item.own ? words : translate(words).text;
                     text.dataset.words = words;
                 }
+                yes.textContent = translate('Yes').text;   // v0.94.0: the buttons in your language too
+                yesAll.textContent = translate('Yes to all').text;
                 yesAll.hidden = !r.yesAll;
                 box.title = `Reminder ${r.left > 1 ? `(${r.left} left)` : '(the last)'}: press Yes once you've checked it (it waits ${READ_S} s: time to look). ` +
                     'Said again every 30 s until you do. Set them in Settings, Reminders';
@@ -745,10 +757,10 @@ export async function main() {
         if (!sg) return false;
         if (!eventTypes.has(sg)) {
             eventTypes.set(sg, 'pending');
-            Promise.resolve().then(() => Common.rpc.getEventSubgroup(sg))
+            Promise.resolve().then(() => evRpc.getEventSubgroup(sg))
                 .then(x => {
                     noDraftSgs.set(sg, !!(x && Array.isArray(x.rulesSet) && x.rulesSet.includes('NO_DRAFTING')));
-                    return x && x.eventId != null ? Common.rpc.getEvent(x.eventId) : null;
+                    return x && x.eventId != null ? evRpc.getEvent(x.eventId) : null;
                 })
                 .then(e => eventTypes.set(sg, (e && e.eventType) || null))
                 .catch(e => {
@@ -911,8 +923,8 @@ export async function main() {
         if (!sg || evInfo.sg === sg) return;
         const info = {sg, at: Date.now(), done: false, value: null};
         evInfo = info;
-        info.ready = Promise.resolve().then(() => Common.rpc.getEventSubgroup(sg)).then(async x => {
-            const e = x && x.eventId != null ? await Common.rpc.getEvent(x.eventId).catch(() => null) : null;
+        info.ready = Promise.resolve().then(() => evRpc.getEventSubgroup(sg)).then(async x => {
+            const e = x && x.eventId != null ? await evRpc.getEvent(x.eventId).catch(() => null) : null;
             const startMs = x && (Number.isFinite(x.ts) ? x.ts : Date.parse(x.eventSubgroupStart));
             return {eventName: (e && e.name) || null, subgroup: (x && x.subgroupLabel) || null, eventType: (e && e.eventType) || null,
                     startMs: Number.isFinite(startMs) ? startMs : null, laps: eventLapsOf(x), sauceOff: sauceOffTag(x),
@@ -945,6 +957,7 @@ export async function main() {
     // a free ride that ended in the next event's pen, and one that began as the last event let go after its finish)
     const SEND_EVENT_S = 60;
     let recEventMs = 0, recEventAt = null, recSendMarked = false;
+    let recWatched = false;   // this recording's event is a watched rider's (spectating, v0.95.0), not yours
     let recRaced = false;   // and it saw that race under way (else no result: 2026-10-26, the warm-up's file closed in the pen got "0 finishers")
     let stopping = null;   // the recording being stopped (its result being asked for)
     /*
@@ -954,11 +967,11 @@ export async function main() {
      */
     const raceResult = async (sg, myId) => {
         for (let i = 0; i < RESULT_TRIES; i++) {
-            const rows = await Common.rpc.getEventSubgroupResults(sg).catch(() => null);
+            const rows = await evRpc.getEventSubgroupResults(sg).catch(() => null);
             if (Array.isArray(rows)) {
                 const done = rows.filter(x => x && !x.dnf);
                 const k = done.findIndex(x => x.profileId === myId);
-                if (k >= 0 || i === RESULT_TRIES - 1) {
+                if (k >= 0 || myId == null || i === RESULT_TRIES - 1) {   // no rider of yours (spectating): the count only
                     return {sg, place: k >= 0 ? k + 1 : null, finishers: done.length,
                             started: rows.filter(x => x && !x.dns).length,
                             timeMs: k >= 0 && done[k].activityData ? done[k].activityData.durationInMilliseconds ?? null : null};
@@ -1473,17 +1486,20 @@ export async function main() {
     const startRec = async ({rehearsing = false, meta = {}} = {}) => {
         if (rec) return;
         cpWarned = false;
-        rec = new CaptureRecorder({meta: {app: 'director-sportif', version: DS_VERSION, routeId, routeName, rehearsal: rehearsing || undefined, ...meta}});
+        const pen = penTest.active();   // a pen test's recording: named and marked as one, never sent
+        rec = new CaptureRecorder({meta: {app: 'director-sportif', version: DS_VERSION, routeId, routeName, rehearsal: rehearsing || undefined,
+                                          penTest: pen || undefined, ...meta}});
         if (Common.settingsStore.get('intentButtons')) rec.event(Date.now(), intent.record(Date.now(), 'start'));   // what you meant when it started
         recSg = null;
+        recWatched = false;
         recRaced = false;
         recEventMs = 0;
         recEventAt = null;
         recSendMarked = false;
         recPromised = false;
         // kept on caffecter.com: the setting on and this copy linked; sent once it's been in an event (markSend below)
-        sendRide = !rehearsing && Common.settingsStore.get('sendRaces') ? await sender.newRide().catch(() => null) : null;
-        cp = new Checkpoint(storeFor(sendRide), {name: `ds-${rehearsing ? 'rehearsal' : 'capture'}-${stamp(rec.startedAt)}`, rec, release: true});
+        sendRide = !rehearsing && !pen && Common.settingsStore.get('sendRaces') ? await sender.newRide().catch(() => null) : null;
+        cp = new Checkpoint(storeFor(sendRide), {name: `ds-${rehearsing ? 'rehearsal' : pen ? 'pentest' : 'capture'}-${stamp(rec.startedAt)}`, rec, release: true});
         // v0.79.1 (2026-12-05: a 90-minute capture, Sauce exited mid-record, nothing to recover): a store that fails is
         // said on screen, not only in the console; the recording goes on in memory, so Stop still saves it
         await cp.begin().catch(e => cpFailed(e));
@@ -1511,8 +1527,8 @@ export async function main() {
         const sg = recSg, into = rec;
         recSg = null;
         stopping = into;
-        if (sg && recRaced && lastMe && lastMe.athleteId != null) {
-            const res = await raceResult(sg, lastMe.athleteId).catch(e => console.warn('race result', e));
+        if (sg && recRaced && ((lastMe && lastMe.athleteId != null) || recWatched)) {
+            const res = await raceResult(sg, recWatched ? null : lastMe.athleteId).catch(e => console.warn('race result', e));
             if (res && rec === into) into.event(Date.now(), res);
         }
         if (rec !== into) return;
@@ -1578,6 +1594,27 @@ export async function main() {
         try { req = JSON.parse(ev.newValue) || {}; } catch (e) { /* a bad request: rehearse without a card */ }
         rehearse(req).catch(e => obsNote(`rehearsal failed: ${e.message || e}`));
     });
+    // ----- pen test (pen-test.mjs; Reminders tab): your state made to look like an event's pen, start in 2 minutes -----
+    let penTestShown = null;
+    function penTestStatus(text = penTest.statusText()) {
+        if (text === penTestShown) return;
+        penTestShown = text;
+        try { localStorage.setItem(PEN_TEST_STATUS_KEY, JSON.stringify({text, active: penTest.active()})); } catch (e) { /* not shown there */ }
+    }
+    window.addEventListener('storage', ev => {
+        if (ev.key !== PEN_TEST_KEY || !ev.newValue) return;
+        if (penTest.active()) {
+            penTest.cancel();
+        } else if (mySg && !isPenTestSg(mySg)) {
+            return penTestStatus('no pen test: you are in a real event');
+        } else if (rehearsal) {
+            return penTestStatus('no pen test: an OBS rehearsal is running');
+        } else {
+            penTest.begin();
+        }
+        penTestStatus();
+    });
+    penTestStatus('');
     // a recording left by a crash or a closed window: saved now (no keyboard mid-ride: no question asked)
     purgeSaved(store).catch(e => console.warn('capture purge', e)).then(() => leftovers(store)).then(async list => {
         for (const r of list) {
@@ -1637,7 +1674,8 @@ export async function main() {
     Common.subscribe('nearby', list => {
         const i = Array.isArray(list) ? list.findIndex(o => o && o.self) : -1;
         if (i >= 0 && list[i].athleteId != null) selfId = list[i].athleteId;
-        const mine = i >= 0 ? progressLeft.fill(list[i]) : null;
+        const mine = i >= 0 ? progressLeft.fill(penTest.apply(list[i])) : null;   // a pen test: your state in its pen
+        penTestStatus();
         const r = engine.update(mine && mine !== list[i] ? list.map((o, k) => (k === i ? mine : o)) : list);
         // each bend call with the road the DS followed to it (v0.79.0, research: turns called the wrong way at junctions)
         if (engine.bendNote) {
@@ -1681,7 +1719,8 @@ export async function main() {
         // in your pen: "start in 10 seconds" (v0.92.0, the user: "Sometimes you get distracted"), the join call's sound
         if (r.ds && r.me && r.me.self) {
             const sgP = r.me.state.eventSubgroupId || null, st = sgP ? eventStart(sgP) : null;
-            const ps = penStart.update({now: serverClock.now(), sg: sgP, inPen: inPen(r.me), startMs: Number.isFinite(st) ? st : null, leadS: joinLeadS});
+            const ps = penStart.update({now: serverClock.now(), sg: sgP, inPen: inPen(r.me), startMs: Number.isFinite(st) ? st : null, leadS: joinLeadS,
+                                       calls: penCalls({startS: Common.settingsStore.get('penStartS'), ramp: Common.settingsStore.get('penRamp') !== false})});
             if (ps && !r.ds.join) r.ds.join = ps;
         }
         // the bike swap you started (Swap button): each step said the moment it comes (its own sound, not the
@@ -1776,6 +1815,34 @@ export async function main() {
             obsTickConnect();
             obsRaceCheck(Number.isFinite(r.me.state.eventDistance) && r.me.state.eventDistance > 0);
             showObs();   // the countdown
+        }
+        else if (rec && rec !== stopping && r.me.watching && r.me.state && !list.some(o => o && o.self)) {   // no rider of yours at all
+            // spectating (v0.95.0; a broadcaster with no rider of his own, me: null): the watched rider's event goes into the
+            // recording (event line, watched: true), so caffecter indexes the race and riders can match their FIT files to it
+            // (api/given.mjs racesOf, api/fit-report.mjs); sent like your own race once watched in the event SEND_EVENT_S
+            const wsg = r.me.state.eventSubgroupId || null;
+            if (wsg) noteEvent(wsg);
+            const moving = !!wsg && recSg === wsg && Number.isFinite(r.me.state.eventDistance) && r.me.state.eventDistance > 0;
+            if (moving) recRaced = true;
+            if (moving && recEventAt != null && lastTick > recEventAt) recEventMs += Math.min(3000, lastTick - recEventAt);
+            recEventAt = moving ? lastTick : null;
+            if (sendRide && !recSendMarked && recEventMs >= SEND_EVENT_S * 1000) {
+                recSendMarked = true;
+                sender.markSend(sendRide).catch(e => console.warn('send queue', e));
+            }
+            if (wsg && recSg !== wsg) {
+                const sg = recSg = wsg, into = rec;
+                recWatched = true;
+                const keep = promised();
+                if (keep) recPromised = true;
+                evInfo.ready.then(v => {
+                    if (rec === into) into.event(Date.now(), {sg, watched: true, name: (v && v.eventName) || null, subgroup: (v && v.subgroup) || null,
+                                                              type: (v && v.eventType) || null, ...(keep ? {keep: true} : {}),
+                                                              ...(v && v.durationS ? {durationS: v.durationS} : {}),
+                                                              ...(v && v.distanceM ? {distanceM: v.distanceM} : {}),
+                                                              ...(v && v.laps ? {laps: v.laps} : {})});
+                });
+            }
         }
         // the Intent tile (v0.86.0): what the hidden intent buttons hold now, so a stale plan shows
         data.intent = Common.settingsStore.get('intentButtons') ? intent.state(Date.now()) : null;
@@ -2407,6 +2474,25 @@ export async function settingsMain() {
         rehStatus.textContent = st ? st.text : '';
         rehBtn.textContent = st && st.rehearsing ? 'Cancel rehearsal' : 'Rehearse';
     };
+    // Pen test (Reminders tab): asks the Director Sportif window to start or cancel one; its status comes back
+    const penBtn = document.querySelector('button.pen-test');
+    const penStatus = document.querySelector('.pen-test-status');
+    const showPenTest = () => {
+        let st = null;
+        try { st = JSON.parse(localStorage.getItem(PEN_TEST_STATUS_KEY) || 'null'); } catch (e) { /* none */ }
+        penStatus.textContent = st && st.text ? st.text : '';
+        penBtn.textContent = st && st.active ? 'Cancel pen test' : 'Pen test';
+    };
+    penBtn.addEventListener('click', () => {
+        try {
+            localStorage.setItem(PEN_TEST_KEY, JSON.stringify({at: Date.now()}));
+            penStatus.textContent = 'asked the Director Sportif window (keep it open)…';
+        } catch (e) {
+            penStatus.textContent = 'could not reach the Director Sportif window';
+        }
+    });
+    showPenTest();
+    window.addEventListener('storage', ev => { if (ev.key === PEN_TEST_STATUS_KEY) showPenTest(); });
     rehBtn.addEventListener('click', () => {
         const card = document.querySelector('#race-card select.card');
         try {

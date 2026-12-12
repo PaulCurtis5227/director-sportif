@@ -146,28 +146,47 @@ export class JoinWatch {
  * get distracted"). In your event's pen (in it, not moving), the start known (your subgroup's start, Sauce's
  * getEventSubgroup): "start in 10 seconds" on Zwift's countdown, early by ZWIFT_AHEAD_S and the voice's lead like the
  * join reminders. Once per event. Pure: meters.mjs passes Zwift's time and the start.
+ * v0.94.0 (the user, 2026-12-11: "A call at configurable seconds, and at about 5 seconds 'ramp up power'"): the start
+ * call's seconds are yours (penStartS, Calls tab; 0 = off), and "ramp up power" at RAMP_AT_S (penRamp). Each once per
+ * event; a call stays up 4 s (not JOIN_HOLD_S: the next one may come 5 s later).
  */
-export const START_AT_S = 10;
+export const START_AT_S = 10;         // the default; your setting penStartS (0 = off)
+export const RAMP_AT_S = 5;           // "ramp up power" (v0.94.0; the user, 2026-12-11: "at about 5 seconds")
+export const START_S_RANGE = [0, 60];
 export const startWord = S => `start in ${S} seconds`;
+export const RAMP_WORD = 'ramp up power';
+
+/* The pen's calls from your settings: [{at, word, state}], latest first. startS = penStartS (0 / blank = off). */
+export function penCalls({startS = START_AT_S, ramp = true} = {}) {
+    const S = Math.round(Number(startS));
+    const out = [];
+    if (Number.isFinite(S) && S > 0) out.push({at: Math.min(S, START_S_RANGE[1]), word: startWord(Math.min(S, START_S_RANGE[1])), state: `start-${Math.min(S, START_S_RANGE[1])}`});
+    if (ramp && !out.some(c => c.at === RAMP_AT_S)) out.push({at: RAMP_AT_S, word: RAMP_WORD, state: 'ramp'});
+    return out.sort((a, b) => b.at - a.at);
+}
 
 export class PenStartWatch {
     constructor() {
-        this.said = new Set();   // subgroup ids
+        this.said = new Set();   // sg|state
         this.last = null;
     }
 
-    /* now (ms, Zwift's clock), sg (your subgroup), inPen, startMs (or null), leadS (s, or a function of the word) */
-    update({now, sg = null, inPen = false, startMs = null, leadS = 0}) {
+    /* now (ms, Zwift's clock), sg (your subgroup), inPen, startMs (or null), leadS (s, or a function of the word),
+       calls (penCalls(); default: "start in 10 seconds" and "ramp up power") */
+    update({now, sg = null, inPen = false, startMs = null, leadS = 0, calls = penCalls()}) {
         if (this.last && (now > this.last.until || this.last.sg !== sg)) this.last = null;
-        if (!sg || !inPen || !Number.isFinite(startMs) || this.said.has(sg)) return this.out();
+        if (!sg || !inPen || !Number.isFinite(startMs)) return this.out();
         const left = (startMs - now) / 1000;
         if (left < -2) return this.out();   // the start has passed (the DS opened late): nothing
-        const x = typeof leadS === 'function' ? leadS(startWord(START_AT_S)) : leadS;
-        const lead = ZWIFT_AHEAD_S + Math.max(0, Number.isFinite(x) ? x : 0) + JOIN_TICK_S;
-        if (left <= START_AT_S + lead) {
-            this.said.add(sg);
-            this.last = {sg, state: `start-${START_AT_S}`, word: startWord(START_AT_S), at: START_AT_S, startMs,
-                         until: now + JOIN_HOLD_S * 1000};
+        const due = calls.filter(c => {
+            const x = typeof leadS === 'function' ? leadS(c.word) : leadS;
+            const lead = ZWIFT_AHEAD_S + Math.max(0, Number.isFinite(x) ? x : 0) + JOIN_TICK_S;
+            return left <= c.at + lead && !this.said.has(`${sg}|${c.state}`);
+        });
+        if (due.length) {
+            const c = due[due.length - 1];   // the latest due; passed ones aren't said one after another
+            for (const x of due) this.said.add(`${sg}|${x.state}`);
+            this.last = {sg, state: c.state, word: c.word, at: c.at, startMs, until: now + Math.min(JOIN_HOLD_S, 4) * 1000};
         }
         return this.out();
     }

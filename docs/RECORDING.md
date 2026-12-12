@@ -60,9 +60,13 @@ your result `{"t", "event": {sg, place, finishers, started, timeMs}}`. With the 
 every update" on, `{"t", "f": [values]}` lines (`fastFields` order: your own speed, power, altitude, distance, grade,
 road, draft and power-up at every new state Sauce sends, up to 5 a second; never another rider's, no heart rate or
 cadence). Readers that walk the ticks skip them (they have no `r`); `readCapture` returns them as `fast`.
+Watching another rider with no entry of your own (a spectator or broadcaster, `me` null), each tick also has `"w": [id,
+values]` (`watchedFields`: the watched rider's eventSubgroupId, eventDistance, progress, laps, routeId, courseId,
+distance; id = their stand-in, as in `r`), and the event lines carry the watched rider's event with `"watched": true`:
+the site indexes the race from it and matches riders' FIT files (caffecter api/given.mjs, api/fit-match.mjs).
 
 `format` is `capture-1` before v0.56.0, `capture-1.1` from it (other riders' power and body added) `capture-1.2` from
-v0.59.0 (their map position, x / y: about a third more bytes) and `capture-1.3` from v0.89.0 (fast lines may follow); readers go by
+v0.59.0 (their map position, x / y: about a third more bytes) and `capture-1.3` from v0.89.0 (fast lines may follow), `capture-1.4` from v0.95.0 (`w` while spectating); readers go by
 `fields`, so every reader reads both.
 
 At about 3.5–6 MB an hour (gzipped), a two-hour race is ~10 MB.
