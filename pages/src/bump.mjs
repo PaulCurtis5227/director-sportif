@@ -61,12 +61,14 @@ export class BumpWatch {
             this.base = {pedal: null, coast: null}; this.baseS = {pedal: 0, coast: 0}; this.recent = []; this.streak = 0;
         }
         this.prev = {wt, roadId, roadPosition, power, v, height};
+        this.left = null;    // this second's balance, when measured (bike-kind.mjs reads it)
         if (pause || !p || !Number.isFinite(wt) || !Number.isFinite(power) || !Number.isFinite(v) || !Number.isFinite(height) ||
             !Number.isFinite(massKg) || !Number.isFinite(steadyW)) return this.reading(wt);
         const dt = (wt - p.wt) / 1000;
         if (!(dt >= 0.5 && dt <= 2) || v * 3.6 < MIN_KMH || roadId !== p.roadId) return this.reading(wt);
         const need = steadyW + massKg * G * (height - p.height) / dt + 0.5 * massKg * (v * v - p.v * p.v) / dt;
         const left = (power + p.power) / 2 - need;
+        this.left = left;
         const across = Number.isFinite(roadPosition) && Number.isFinite(p.roadPosition) ?
             Math.abs(roadPosition - p.roadPosition) / UNIT_PER_M / dt : Infinity;
         const pushing = !!steer && across < BUMP_STILL_MPS;

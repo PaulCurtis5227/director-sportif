@@ -24,6 +24,9 @@
  *                 'none' | 'contact' (the Contact tile, named 2026-12-09), bumpKj this ride
  *   altM          v0.96.0: your altitude (m, Zwift's); toTopM the meters of climbing to the climb's top, topInM the road to
  *                 it (m), null off a climb (altitude.mjs climbTopAhead)
+ *   packStake     v0.100.0: what the best wheel is worth now, as a share of your power: the most draft you can get at
+ *                 your size and speed (predictedCap × ½ρv³) over your power (at least half your FTP, so coasting slowly
+ *                 isn't "everything at stake"); null unknown. Pack calls wait under PACK_STAKE_MIN (calls.mjs)
  *   netDraftQ     v0.79.0: netDraftW as a share of the most draft you can get (predictedCap at your speed), 0..; null
  *                 settling, slow or without your height and weight (the Draft bar tile)
  *   draftQ        v0.79.1: Zwift's own draft (s.draft) on the same scale: the Draft bar's whole length, the box's cut in red
@@ -95,6 +98,7 @@ import {RHO, G} from './engine/model/constants.mjs';
 import {heightOf} from './engine/model/physics.mjs';
 import {escalatorsAsRidden} from './engine/model/escalators.mjs';
 import {BumpWatch} from './bump.mjs';
+import {BikeKindWatch} from './bike-kind.mjs';
 import {climbTopAhead} from './altitude.mjs';
 import {freshEntries, DraftClassifier} from './engine/riders-live.mjs';
 import {wheelsAhead, gapBehind} from './engine/wheels.mjs';
@@ -151,7 +155,7 @@ export function tuckReachS({kmh, targetKmh, power, model, grade = 0, ahead = nul
     return null;
 }
 import {BendMap, RoadRails, railLanes, lateralSituation, bendCue, bendsAlong, BEND_LOOK_M, BEND_LOOK_S, BEND_MIN_DEG} from './engine/bend-live.mjs';
-import {MoveUpCoach, SprintCoach, IntermediateCoach, NudgeCoach, decelAt, ftpKick, sprintWheels, fastCloser, sprintSettled, SETTLED, KEEP_GOING_M, lateralDepth}
+import {SPRINT_PRIORITY, MoveUpCoach, SprintCoach, IntermediateCoach, NudgeCoach, decelAt, ftpKick, sprintWheels, fastCloser, sprintSettled, SETTLED, KEEP_GOING_M, lateralDepth}
     from './engine/director.mjs';
 import {predictedCap, crowdingCue} from './engine/draft-live.mjs';
 import {featherCue, FeatherPick, anvilCue, AnvilPick, ttAeroCue, AeroPick, TtEndCount} from './engine/powerup-cue.mjs';
@@ -163,6 +167,7 @@ import {DangleWatch} from './dangle.mjs';
 import {RideAwayWatch} from './ride-away.mjs';
 import {FlyerWatch} from './flyer.mjs';
 import {leads} from './engine/wheels.mjs';
+import {FrontGo, FRONT_GO} from './front-go.mjs';
 import {BridgeWatch, BridgeCoach} from './bridge.mjs';
 import {DropWatch} from './drop-watch.mjs';
 import {planBridge} from './bridge-plan.mjs';
@@ -276,6 +281,8 @@ export const POSITION_DESCENT = {kmh: 45, grade: -0.02};   // Position quiet thi
 export const ALONE_NOTE = 'not in a group';
 // Beyond this there is no wheel to speak of (no draft left; pack-cost.mjs reads the wheel in line within 25 m too).
 export const GAP_MAX_M = 25;
+// the finish calls the front going (front-go.mjs) may replace: waiting ones only
+const FRONT_GO_OVER = new Set(['none', 'position', 'good', 'heads-up', 'window-prep', 'prep', 'shake-left', 'shake-right']);
 export const FINALE_M = 1500;   // the finish calls' stretch (SprintCoach's "top ten" starts 1.7 km out)
 
 /* The rider the meters are for: you when Sauce knows you, else the rider being watched. */
@@ -401,8 +408,10 @@ export class MeterEngine {
         this.dangleWatch = new DangleWatch();   // last of your group, the wheel opening: "close up" earlier (v0.61.0)   // your wheel: in line, or up to 1 m aside (v0.60.1)
         this.draftlessWatch = new DraftlessWatch();   // you get no draft at all (a TT bike, a time trial): pack calls off
         this.bumpWatch = new BumpWatch();   // v0.90.0: steering into the rail or a rider
+        this.bikeKind = new BikeKindWatch();   // v0.98.0: road or TT after a swap, from the balance BumpWatch measures
         this.bendLast = null;                 // the bend cue's state last tick (called once it holds two ticks)
         this.sprintCoach = new SprintCoach();
+        this.frontGo = new FrontGo();   // v0.97.0: the front of your group going (front-go.mjs)
         this.nudgeCoach = new NudgeCoach();
         this.pace = null;     // {wt, vFlat, power}: your flat speed and effort, smoothed, for the seconds ahead
         this.holdClass = 0;   // 1 = alone, 2 = with one rider, 3 = group of 3+: Holding restarts when it changes
@@ -553,6 +562,9 @@ export class MeterEngine {
         const bump = me.self ? this.bumpWatch.update({wt: s.worldTime, roadId: s.roadId, roadPosition: s.roadPosition, steer: s.activeSteer,
             power, v, height: heightOf(s), massKg: model.massKg, steadyW: c.aero + c.roll - (s.draft || 0) + packW,
             pause: settling || !!s.activePowerUp || !!s.coffeeStop}) : null;
+        if (me.self && this.bumpWatch.left != null && !this.bumpWatch.pushing) {
+            this.bikeKind.update({wt: s.worldTime, left: this.bumpWatch.left, airW: c.aero, cda: model.cda, draftW: s.draft || 0, power});
+        }
         const demandW = this.demand.update(s.worldTime, !settling && L.size >= 2 ? packDemandW(c, spot) : null, {v, massKg: model.massKg});
         const gapping = settling ? null : this.gapWatch.update(entries, me, s.worldTime);
         // the riders ahead riding away or splitting (ride-away.mjs): "gap opening" / "group shattering", never "back off",
@@ -716,13 +728,30 @@ export class MeterEngine {
         const inEventFinish = finishType === 'event' && me.remainingMetric === 'distance' && me.remaining > 0 &&
             me.remaining < (ttRace ? 5000 : 3000);
         const toLineS = inEventFinish ? secsAlong(roadAhead, me.remaining, this.pace.vFlat ?? v) : null;
-        const finish = settling || !me.self || ttRace ? null : this.sprintCoach.update({
+        let finish = settling || !me.self || ttRace ? null : this.sprintCoach.update({
             wt: s.worldTime, remaining: me.remaining, remainingMetric: me.remainingMetric, remainingType: finishType,
             v, power, held, bike: base.bike, toLineS,
             group: {size: L.size, ahead: L.ahead, vGroup: L.vGroup}, wheels: sprintWheels(entries, me),
             canSteer: !!s.canSteer, q: draftQ, closer: fastCloser(entries, me), frc, ftpW: fit.ftpW, model: easeModel,
             settled: me.remaining < SETTLED.fromM && this.gapSource !== 'none' && sprintSettled(entries, me, me.remaining),
             settledFtp: settledFtp(me.remaining, me.remainingMetric === 'distance' && me.remaining < KEEP_GOING_M * 2)});
+        // v0.97.0 (front-go.mjs; 2026-12-13: the front went at 804 m, the countdown said "jump in 45 … 20" while they
+        // rode 31 m clear): the front of your group going, by their power or the distance, over the waiting calls
+        // ("top ten", "jump in N", the power-up note, drift); never over fire / dig in / keep going / the window / your jump
+        let front = null;
+        if (finish && me.self && finishType === 'event' && me.remainingMetric === 'distance' && me.remaining > 0) {
+            const myL = layout.get(me.athleteId), lead = leads(entries);
+            const grp = myL ? entries.filter(o => o !== me && o.state && layout.get(o.athleteId)?.gid === myL.gid)
+                .sort((a, b) => layout.get(a.athleteId).ahead - layout.get(b.athleteId).ahead) : [];
+            const fl = grp.length && layout.get(grp[0].athleteId).ahead === 0 ? lead.get(grp[0]) : null, ml = lead.get(me);
+            front = this.frontGo.update({wt: s.worldTime, remainingM: me.remaining,
+                front: grp.filter(o => layout.get(o.athleteId).ahead < FRONT_GO.n).map(o => ({power: o.state.power, kg: o.athlete && o.athlete.weight})),
+                frontM: fl != null && ml != null ? fl - ml : null, frontId: fl != null ? grp[0].athleteId : null, youInFront: !myL || myL.ahead < FRONT_GO.n,
+                groupSize: myL ? myL.size : 0, myKg: me.athlete && me.athlete.weight, ftpW: fit.ftpW});
+        } else this.frontGo.reset();
+        if (front && front.going && !this.sprintCoach.jumped && FRONT_GO_OVER.has(finish && finish.state ? finish.state : 'none')) {
+            finish = {id: 'sprint', state: 'front-going', priority: SPRINT_PRIORITY.windowPrep + 0.8, powerW: front.powerW, why: front.why};
+        }
         // an intermediate sprint on the race card: the same ease calls (the finish's own calls win)
         const line = settling || !me.self || !this.raceCards ? null : this.raceCards.sprintLine(s);
         const inter = settling || !me.self || ttRace ? null : this.interCoach.update({
@@ -1064,6 +1093,7 @@ export class MeterEngine {
             toTopM: top ? top.riseM : null, topInM: top ? top.inM : null,   // v0.96.0: the climb's top (altitude.mjs)
             netDraftQ: settling || !(cap > 0) || !(v > 3) ? null : Math.max(0, (s.draft || 0) - packW) / (cap * 0.5 * RHO * v ** 3),
             draftQ: settling || !(cap > 0) || !(v > 3) ? null : Math.max(0, s.draft || 0) / (cap * 0.5 * RHO * v ** 3),
+            packStake: !(cap > 0) || !me.self ? null : (cap * 0.5 * RHO * Math.max(0, v) ** 3) / Math.max(power, (fit.ftpW || 200) / 2),
             positionW: pos.w,
             positionNote: pos.note,
             holdingW: hold.w,
@@ -1102,6 +1132,7 @@ export class MeterEngine {
                 toLineS: null, targetW: null, remainingM: line ? line.toLineM : null, intermediate: true} :
                 finish && finish.state ? {state: finish.state, priority: finish.priority,
                 held, toLineS: finish && finish.state ? toLineS : null, inS: Number.isFinite(finish.inS) ? finish.inS : null,
+                powerW: Number.isFinite(finish.powerW) ? finish.powerW : null,
                 targetW: this.sprintCoach.budget ? Math.round(this.sprintCoach.budget.targetW) : null,
                 remainingM: Number.isFinite(me.remaining) ? me.remaining : null} : null,
             // the finish (calls.mjs FINALE_CALLS): 'run-in' (an event's last FINALE_M), 'sprint' (after your jump), 'done'

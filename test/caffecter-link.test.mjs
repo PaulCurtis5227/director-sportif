@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {LinkFlow, linkCheck, readLink, LINK_KEY, MOD_HEADER, SITES} from '../pages/src/caffecter-link.mjs';
+import {LinkFlow, linkCheck, readLink, LINK_KEY, MOD_HEADER, SITES, verifiedText, verifiedIdOf, verifyUrl} from '../pages/src/caffecter-link.mjs';
 
 const memStorage = () => {
     const m = new Map();
@@ -43,7 +43,7 @@ test('linking: the code shown, the page opened, waiting, then the token kept', a
     const link = readLink(storage);
     assert.equal(link.token, 'cfm_ok');
     assert.equal(link.site, 'staging');
-    assert.deepEqual(await linkCheck(link, {fetch: site.fetch}), {linked: true, email: 'rider@example.com'});
+    assert.deepEqual(await linkCheck(link, {fetch: site.fetch}), {linked: true, email: 'rider@example.com', zwiftVerified: null}, 'an older site with no zwiftVerified: not verified');
     assert.equal(site.seen.at(-1).headers[MOD_HEADER], 'cfm_ok', 'the token in its own header, not Authorization');
     assert.deepEqual(await linkCheck({...link, token: 'cfm_gone'}, {fetch: site.fetch}), {linked: false}, 'unlinked on the site');   // release-scan-allow: a fake test token
 });
@@ -83,4 +83,17 @@ test('anything thrown inside the flow ends as an error the window shows', async 
     await flow.start('www', 'PC', s => states.push(s));
     assert.equal(states.at(-1).state, 'error');
     assert.match(states.at(-1).error, /Illegal invocation/);
+});
+
+test('the verified Zwift ID: only the site\'s answer, anything odd is not verified', async () => {
+    const answer = zv => async () => new Response(JSON.stringify({linked: true, email: 'r@example.com', zwiftVerified: zv}), {status: 200});
+    const link = {site: 'www', token: 'cfm_ok'};   // release-scan-allow: a fake test token
+    assert.equal((await linkCheck(link, {fetch: answer(5550001)})).zwiftVerified, 5550001);
+    for (const odd of [null, 0, -3, 1.5, '5550001', {}, 2 ** 60]) assert.equal(verifiedIdOf(odd), null, String(odd));
+    assert.deepEqual(verifiedText({linked: true, zwiftVerified: 5550001}), {text: 'Zwift ID 5550001: verified.', verify: false});
+    assert.deepEqual(verifiedText({linked: true, zwiftVerified: null}), {text: 'Zwift ID: not verified.', verify: true});
+    assert.equal(verifiedText({error: 'offline'}).verify, false, 'offline: not said verified, not sent to verify');
+    assert.doesNotMatch(verifiedText({error: 'offline'}).text, /: verified/);
+    assert.equal(verifiedText({linked: false}).text, '');
+    assert.equal(verifyUrl('staging'), 'https://staging.caffecter.com/members/verify.html');
 });

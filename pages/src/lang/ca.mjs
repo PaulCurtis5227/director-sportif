@@ -140,6 +140,8 @@ export const CA = {
     'c.bridge-far': 'massa lluny per enllaçar',
     'c.attack': 'ataca',
     'c.hold-w': 'mantén {n}',
+    'c.front-going': 'marxa el cap',
+    'c.front-going-w': 'marxa el cap {n}',
     'c.made-it': 'aconseguit',
     'c.togo-min': 'queden {n|minut|minuts}',
     'c.togo-1min': 'queda 1 minut',

@@ -271,7 +271,7 @@ import {ProgressLeft} from './progress-left.mjs';
 import {hrAckText} from './team-hr.mjs';
 import {GapNote, sauceOffTag} from './gap-note.mjs';
 import {OutcomeWatch, OUTCOME, OUTCOME_TONES} from './outcome.mjs';
-import {LinkFlow, readLink, writeLink, linkCheck, unlinkSelf, siteUrl, LINK_KEY} from './caffecter-link.mjs';
+import {LinkFlow, readLink, writeLink, linkCheck, unlinkSelf, siteUrl, LINK_KEY, verifiedText, verifyUrl} from './caffecter-link.mjs';
 import {RideSender, idbSendStore, SEND_STATUS_KEY} from './ride-sender.mjs';
 import {JoinWatch, PenStartWatch, ServerClock, upcomingSignups, wordsBeforeNumber, penCalls, START_AT_S} from './join-watch.mjs';
 import {SwapCoach, goSOf} from './swap.mjs';
@@ -282,8 +282,12 @@ import {Intent, modeOf, MARKS, MODES, PLANS as INTENT_PLANS, ACTIONS} from './in
 import {MarkBuffer, dumpText, dumpName, safeSettings, logText, AFTER_S as MARK_AFTER_S, BEFORE_S as MARK_BEFORE_S} from './mark-dump.mjs';
 import {MarkList, idbMarkStore, MARKS_CHANGED_KEY, installId} from './mark-store.mjs';
 import {PenTest, isPenTestSg} from './pen-test.mjs';
+import {EventMoving} from './event-moving.mjs';
+import {kindOf} from './bike-kind.mjs';
+import {missingSetup, guessesOf, setupText, setupTab, setupSoft, FRC_GUESS_KJ} from './setup-check.mjs';
 
-export const DS_VERSION = '0.96.0';
+export const DS_VERSION = '0.101.0';
+const BIKE_IDS = BIKES.map(b => b.id);
 // Pen test (v0.94.0, pen-test.mjs): your state made to look like an event's pen; every event lookup goes through evRpc,
 // which answers the fake event's and passes the rest to Sauce
 const penTest = new PenTest();
@@ -349,6 +353,7 @@ const REMINDERS_DONE_KEY = 'director-sportif-reminders-done';   // [subgroup id]
 const HR_ACKED_KEY = 'director-sportif-hr-acked';   // {sg, acks: {athleteId: times}}: "I know" this event (team-hr.mjs)
 const GAP_ACKED_KEY = 'director-sportif-gap-acked';   // the event or day "I know" was pressed for (gap-note.mjs)
 const STALE_MS = 5000;   // no data for this long: waiting for Zwift
+const FRC_UNSET_KEY = 'director-sportif-frc-unset-v1';   // the stored 15 kJ default made unset once (v0.97.0)
 
 export const SETTING_DEFAULTS = {
     solidBackground: false,
@@ -362,7 +367,7 @@ export const SETTING_DEFAULTS = {
     aeroSocks: false,
     myCda: null,
     myFtpW: null,        // empty: your Zwift profile's FTP
-    myFrcKJ: 15,
+    myFrcKJ: null,       // empty: a 15 kJ guess, and the window says so (setup-check.mjs, v0.97.0)
     myPmaxW: null,       // empty: 4.5 × FTP (the bridge plan's ceiling as FRC goes)
     levelJumpPct: 50,    // the power level's "jump": over this % of max power (never under FTP; PLAN §31)
     autoRecordEvents: false,   // record every event you join (capture format); you turn it on
@@ -404,6 +409,14 @@ export const SETTING_DEFAULTS = {
  * delivery (v0.9.0) starts from the old single switches (speakCalls, speechChime, selfMessages), if any.
  */
 function applyDefaults() {
+    // v0.97.0: FRC had a default of 15 kJ written into everyone's settings, so a guess looked like your number. Once:
+    // a stored 15 becomes unset (the window then asks for yours; a rider whose FRC really is 15 types it once)
+    try {
+        if (!localStorage.getItem(FRC_UNSET_KEY)) {
+            if (Number(Common.settingsStore.get('myFrcKJ')) === FRC_GUESS_KJ) Common.settingsStore.set('myFrcKJ', null);
+            localStorage.setItem(FRC_UNSET_KEY, '1');
+        }
+    } catch (e) { /* storage off: the default stays */ }
     for (const [k, v] of Object.entries(SETTING_DEFAULTS)) {
         Common.settingsStore.get(k, v);
     }
@@ -680,6 +693,41 @@ function gapNoter({refit}) {
  * A race you promised to caffecter.com (the title card told the riders in it) that isn't going (PLAN §24): yellow,
  * stays until OK, with what to do. Shown at Stop when it was never queued, or when the send queue gives up on it.
  */
+/*
+ * What the numbers need that isn't set (setup-check.mjs, v0.97.0): a yellow note until set; "Set it" opens the settings
+ * on the You tab, "Later" hides it until the window opens again (a new missing setting shows it again).
+ */
+function setupNoter({refit}) {
+    const box = document.querySelector('#setup-note');
+    if (!box) return {update() {}};
+    let shown = null, later = null, tab = 'you';
+    box.querySelector('button.later').addEventListener('click', () => {
+        later = shown;
+        box.hidden = true;
+        refit();
+    });
+    box.querySelector('button.set').addEventListener('click', () => {
+        const a = document.querySelector('a.open-settings');
+        if (!a) return;
+        const href = a.getAttribute('href');
+        a.setAttribute('href', `${href.split('#')[0]}#${tab}-tab`);
+        try { a.click(); } finally { a.setAttribute('href', href); }
+    });
+    return {
+        update(settings, zwiftFtpW, opts = {}) {
+            const missing = missingSetup(settings, {zwiftFtpW, bikeIds: BIKE_IDS, ...opts});
+            const text = setupText(missing);
+            tab = setupTab(missing);
+            box.classList.toggle('soft', setupSoft(missing));
+            if (text === shown) return;
+            shown = text;
+            box.querySelector('.text').textContent = text;
+            const hide = !text || text === later;
+            if (box.hidden !== hide) { box.hidden = hide; refit(); }
+        },
+    };
+}
+
 function keepReminder({refit}) {
     const box = document.querySelector('#keep-note');
     if (!box) return {show() {}};
@@ -803,7 +851,7 @@ export async function main() {
         raceCards,
         // Your FTP and FRC for the FRC meter (settings; FTP from your Zwift profile when not set)
         fitnessFor: me => ({ftpW: Number(settings.myFtpW) > 0 ? Number(settings.myFtpW) : me.athlete && me.athlete.ftp,
-                            frcJ: (Number(settings.myFrcKJ) > 0 ? Number(settings.myFrcKJ) : 15) * 1000,
+                            frcJ: (Number(settings.myFrcKJ) > 0 ? Number(settings.myFrcKJ) : FRC_GUESS_KJ) * 1000,
                             pMaxW: Number(settings.myPmaxW) > 0 ? Number(settings.myPmaxW) : null,
                             jumpPct: Number(settings.levelJumpPct) > 0 ? Number(settings.levelJumpPct) / 100 : null}),
     });
@@ -811,6 +859,13 @@ export async function main() {
     const hrCheck = hrChecker({watch: {ack: (id, n) => engine.teamHrWatch.ack(id, n)}, refit: () => requestAnimationFrame(fitWindow)});
     const gapNote = gapNoter({refit: () => requestAnimationFrame(fitWindow)});
     const keepNote = keepReminder({refit: () => requestAnimationFrame(fitWindow)});
+    const setupNote = setupNoter({refit: () => requestAnimationFrame(fitWindow)});
+    let zwiftFtpW;   // your Zwift profile's FTP from your ticks (the FTP fallback); undefined = no tick yet, not "missing"
+    const zwiftFtpKnown = () => (zwiftFtpW === undefined ? 1 : zwiftFtpW);
+    let deckSwapSeen = false;   // a Stream Deck swap came in this window (v0.97.1): then a missing swap bike is said
+    const checkSetup = () => setupNote.update(Common.settingsStore.get(), zwiftFtpKnown(), {deckSwap: deckSwapSeen});
+    checkSetup();
+    Common.settingsStore.addEventListener('set', checkSetup);
     // pen reminders (v0.92.0): said like the plan check, at once, the Reminders call type's own chime / voice
     const reminderCheck = reminderChecker({refit: () => requestAnimationFrame(fitWindow), cardName: () => (raceCards.card ? raceCards.card.name : null),
         say: (words, own) => {
@@ -898,6 +953,8 @@ export async function main() {
         if (node.textContent !== text) node.textContent = text;
     };
     let mySg = null;   // your event (eventSubgroupId) on the last tick of yours; null = free ride
+    const evMoving = new EventMoving();
+    let movingNow = false;   // your event under way on the last tick of yours (event-moving.mjs)
     let myName = null;
     // the event's name, category and start for the title card: looked up once per event
     let evInfo = {sg: null, ready: Promise.resolve(null), at: 0, done: true, value: null};
@@ -1463,6 +1520,31 @@ export async function main() {
         }
         return {from, to};
     };
+    // v0.98.0: after a swap the DS tells road from TT by your riding (bike-kind.mjs): the bike you left, the one you went
+    // to (when Swap to is set) and, when neither is the other kind, that kind's bike (the one you last rode of it, else
+    // the default); the pick sets the bike setting, the bike it replaces becomes Swap to (so the next swap goes back)
+    const kindCda = (me, bike) => riderModel({athlete: me.athlete, bike, wheels: settings.wheels, socks: settings.aeroSocks}).cda;
+    const startKindWatch = (me, from, to) => {
+        if (Number(settings.myCda) > 0) return false;   // your own CdA: the bike doesn't change the numbers
+        const ids = [from, ...(to ? [to] : [])];
+        if (!ids.some(b => kindOf(b) !== kindOf(from))) ids.push(kindOf(from) === 'tt' ? DEFAULT_BIKE : 'tt');
+        const candidates = Object.fromEntries([...new Set(ids)].map(b => [b, kindCda(me, b)]));
+        return engine.bikeKind.swapped({wt: me.state.worldTime, candidates});
+    };
+    let kindSeen = null;
+    const kindCheck = () => {
+        const k = engine.bikeKind.result;
+        if (!k || k === kindSeen) return;
+        kindSeen = k;
+        const st = Common.settingsStore, now = st.get('bike') || DEFAULT_BIKE;
+        const changed = k.pick !== now;
+        if (changed) {
+            st.set('bike', k.pick); settings.bike = k.pick;
+            st.set('swapBike', now); settings.swapBike = now;
+        }
+        if (rec) rec.event(Date.now(), {bikeKind: k.pick, s: k.s, final: k.final, ...(changed ? {from: now} : {}),
+                                        means: Object.fromEntries(Object.entries(k.means).map(([b, w]) => [b, +w.toFixed(1)]))});
+    };
     showSwap();
     // recording shows on the button ("● 12:03", red; panel.mjs recButton); what auto-record does is its tooltip
     const showRec = () => {
@@ -1488,7 +1570,9 @@ export async function main() {
         cpWarned = false;
         const pen = penTest.active();   // a pen test's recording: named and marked as one, never sent
         rec = new CaptureRecorder({meta: {app: 'director-sportif', version: DS_VERSION, routeId, routeName, rehearsal: rehearsing || undefined,
-                                          penTest: pen || undefined, ...meta}});
+                                          penTest: pen || undefined,
+                                          // what the numbers guessed (setup-check.mjs): a report reads calls made on them knowing it
+                                          guesses: guessesOf(Common.settingsStore.get(), {zwiftFtpW: zwiftFtpKnown(), bikeIds: BIKE_IDS}), ...meta}});
         if (Common.settingsStore.get('intentButtons')) rec.event(Date.now(), intent.record(Date.now(), 'start'));   // what you meant when it started
         recSg = null;
         recWatched = false;
@@ -1511,7 +1595,6 @@ export async function main() {
         // 2026-10-19: a Record pressed in the warm-up free ride started OBS too), and not one you've finished (2026-10-24:
         // a recording 2 min after the finish, still in the event, started OBS again)
         // v0.71.1: and only once it's due (obsDue); before that obsRaceCheck starts it on time
-        const meNow = lastMe && lastMe.state, movingNow = !!(meNow && Number.isFinite(meNow.eventDistance) && meNow.eventDistance > 0);
         const raceOn = mySg && !auto.hasEnded(mySg) && obsDue(movingNow);
         if ((rehearsing || (Common.settingsStore.get('obsRecordWithRace') && raceOn)) && obs && obs.connected && clock.starts.record == null) {
             if (!rehearsing) obsSg = mySg;
@@ -1733,17 +1816,22 @@ export async function main() {
                 Promise.resolve().then(() => Common.rpc.updateAthleteData('self', {[DECK_SWAP_KEY]: 0}))
                     .catch(e => console.warn('deck swap clear', e));
                 if (!deck.stale) {
+                    const from = Common.settingsStore.get('bike') || DEFAULT_BIKE;
                     const traded = tradeBike();
                     engine.draftlessWatch.reset();
+                    const kindWatch = startKindWatch(r.me, from, traded ? traded.to : null);
+                    if (!deckSwapSeen) { deckSwapSeen = true; checkSetup(); }
                     if (swapCoach.active) deckTradedN = swapCoach.n;
                     if (rec) rec.event(Date.now(), {swap: 'deck', slot: deck.slot, n: swapCoach.active ? swapCoach.n : null,
                                                     speedKmh: r.me.state.speed, power: r.me.state.power,
-                                                    ...(traded ? {bike: traded.from, to: traded.to} : {})});
+                                                    ...(traded ? {bike: traded.from, to: traded.to} : {noSwapBike: true}), kindWatch});
                 }
             }
             const sw = r.ds.swap = swapCoach.update({wt: r.me.state.worldTime, speedKmh: r.me.state.speed});
             if (sw.step) {
+                const fromBike = Common.settingsStore.get('bike') || DEFAULT_BIKE;
                 const traded = sw.trade && sw.n !== deckTradedN ? tradeBike() : null;
+                if (sw.trade && sw.n !== deckTradedN) startKindWatch(r.me, fromBike, traded ? traded.to : null);
                 if (rec) rec.event(Date.now(), {swap: sw.step, n: sw.n, speedKmh: r.me.state.speed, power: r.me.state.power,
                                                 ...(sw.early ? {early: true} : {}), ...(sw.predicted ? {predicted: true, toStopS: +sw.toStopS.toFixed(2)} : {}), ...(traded ? {bike: traded.from, to: traded.to} : {})});
                 const how = delivery.swap;
@@ -1759,6 +1847,7 @@ export async function main() {
                 showSwap();
             }
             swapObsCheck();
+            kindCheck();
         }
         const data = buildData(r);
         // v0.60.0: the call shown is one you can hear (a chime or the voice on for its type), like the voice's own pick
@@ -1771,14 +1860,20 @@ export async function main() {
         }
         if (r.me.self) {
             lastMe = r.me;
+            const zf = r.me.athlete && r.me.athlete.ftp > 0 ? r.me.athlete.ftp : null;
+            if (zf !== zwiftFtpW) { zwiftFtpW = zf; checkSetup(); }
             raceIndex.tick(lastTick, r.me, {card: raceCards.card, jumped: engine.sprintCoach.jumped});
             mySg = r.me.state.eventSubgroupId || null;
             myName = (r.me.athlete && r.me.athlete.sanitizedFullname) || myName;
             noteEvent(mySg);
+            // v0.96.1: the event moving = its distance moved since its first state (event-moving.mjs: a free ride's frozen
+            // distance under the new event's id started OBS 18 min early, 2026-12-13)
+            const moving = evMoving.moving(r.me.state);
+            movingNow = moving;
             // your event's name into the recording, once per event (the report's title and summary)
-            if (rec && mySg && recSg === mySg && Number.isFinite(r.me.state.eventDistance) && r.me.state.eventDistance > 0) recRaced = true;
+            if (rec && mySg && recSg === mySg && moving) recRaced = true;
             // riding in the event (not the pen, not after your finish): counted toward sending this recording
-            const inEventNow = rec && mySg && recSg === mySg && r.me.state.eventDistance > 0 && !auto.hasEnded(mySg);
+            const inEventNow = rec && mySg && recSg === mySg && moving && !auto.hasEnded(mySg);
             if (inEventNow && recEventAt != null && lastTick > recEventAt) recEventMs += Math.min(3000, lastTick - recEventAt);
             recEventAt = inEventNow ? lastTick : null;
             if (sendRide && !recSendMarked && recEventMs >= SEND_EVENT_S * 1000) {
@@ -1809,11 +1904,11 @@ export async function main() {
             auto.tick(lastTick, {sg: r.me.state.eventSubgroupId,
                                  finished: r.me.remainingType === 'event' && Number.isFinite(r.me.remaining) && r.me.remaining <= 0,
                                  left: r.me.remainingType === 'event' ? r.me.remaining : null,
-                                 start: eventStart(mySg), moving: Number.isFinite(r.me.state.eventDistance) && r.me.state.eventDistance > 0,
+                                 start: eventStart(mySg), moving,
                                  laps: r.me.state.laps, eventLaps: evInfo.sg === mySg && evInfo.value ? evInfo.value.laps : null});
             autoCheck();
             obsTickConnect();
-            obsRaceCheck(Number.isFinite(r.me.state.eventDistance) && r.me.state.eventDistance > 0);
+            obsRaceCheck(moving);
             showObs();   // the countdown
         }
         else if (rec && rec !== stopping && r.me.watching && r.me.state && !list.some(o => o && o.self)) {   // no rider of yours at all
@@ -2446,6 +2541,21 @@ export async function settingsMain() {
         await Common.initSettingsForm(`form#${id}`)();
     }
     initRaceCardEditor().catch(e => console.warn('race card editor', e));
+    // the You tab says what's missing by the fields (setup-check.mjs; Zwift's FTP isn't known here: FTP never listed)
+    // one box per tab (data-tab), each with that tab's own missing settings
+    const missingBoxes = [...document.querySelectorAll('.setup-missing')];
+    const showMissing = () => {
+        const missing = missingSetup(Common.settingsStore.get(), {zwiftFtpW: 1, bikeIds: BIKE_IDS});
+        for (const box of missingBoxes) {
+            const t = box.dataset.tab || 'you';
+            const mine = missing.filter(m => (m.tab || 'you') === t), text = mine.map(m => m.text).join('. ');
+            box.textContent = text ? `${text}.` : '';
+            box.classList.toggle('soft', setupSoft(mine));
+            box.hidden = !text;
+        }
+    };
+    showMissing();
+    Common.settingsStore.addEventListener('set', showMissing);
     initExperimental();
     initMarkList();
     showExperimental();
@@ -2523,6 +2633,8 @@ export async function settingsMain() {
 /*
  * Record tab, Link to Caffecter (caffecter-link.mjs, the device flow): the code shown, the site opened in your browser,
  * linked once you approve it there. Opened while linked: asks the site whether it still is (unlinked there = here too).
+ * Under it, the Zwift ID your account verified on caffecter.com, from the site's answer only (v0.99.0): "not verified"
+ * with a button to the site's page; asked again when this window comes back to the front (you verified in the browser).
  */
 function initCaffecterLink() {
     const box = document.querySelector('.caffecter-link');
@@ -2530,6 +2642,15 @@ function initCaffecterLink() {
     const btn = box.querySelector('button.link-button');
     const status = box.querySelector('.link-status');
     const codeEl = box.querySelector('.link-code');
+    const verifyRow = box.querySelector('.verify-row'), verifyStatus = box.querySelector('.verify-status');
+    const verifyBtn = box.querySelector('.verify-button');
+    const showVerified = check => {
+        if (!verifyRow) return;
+        const v = verifiedText(check);
+        verifyRow.hidden = !v.text;
+        verifyStatus.textContent = v.text;
+        verifyBtn.hidden = !v.verify;
+    };
     const flow = new LinkFlow({open: url => Common.rpc.openExternalLink(url)});
     let busy = false;
     const show = (text, code = '') => {
@@ -2541,6 +2662,7 @@ function initCaffecterLink() {
         if (busy) return;
         const link = readLink();
         btn.textContent = link ? 'Unlink' : 'Link to Caffecter';
+        if (!link) showVerified(null);
         show(link ? `Linked to ${link.email || 'your account'} on ${siteUrl(link.site).replace('https://', '')}.` :
             'Not linked. Link it to send your rides to your caffecter.com account (coming next).');
     };
@@ -2568,23 +2690,36 @@ function initCaffecterLink() {
             else {
                 busy = false;
                 showLink();
-                if (st.state === 'linked') show(`Linked to ${st.email || 'your account'}.`);
+                if (st.state === 'linked') { show(`Linked to ${st.email || 'your account'}.`); recheck(); }
                 else if (st.state === 'denied') show('Turned down on caffecter.com: not linked.');
                 else if (st.state === 'expired') show('The code ran out (10 minutes): press Link to Caffecter again.');
                 else if (st.state === 'error') show(`Not linked: ${st.error}`);
             }
         });
     });
-    showLink();
-    const link = readLink();
-    if (link) {
+    verifyBtn?.addEventListener('click', () => {
+        const link = readLink();
+        if (link) Common.rpc.openExternalLink(verifyUrl(link.site));
+    });
+    let lastCheck = 0;
+    const recheck = () => {
+        const link = readLink();
+        if (!link) return;
+        lastCheck = Date.now();
         linkCheck(link).then(r => {
-            if (r.linked === false && readLink()?.token === link.token) {
+            if (readLink()?.token !== link.token) return;
+            if (r.linked === false) {
                 writeLink(null);
                 showLink();
                 show('Unlinked on caffecter.com. Link it again any time.');
+                return;
             }
-        }).catch(() => {});
-    }
+            showVerified(r);
+        }).catch(() => showVerified({error: true}));
+    };
+    // back from the browser (verified there): ask again, at most every 10 s
+    window.addEventListener('focus', () => { if (Date.now() - lastCheck > 10000) recheck(); });
+    showLink();
+    recheck();
     return showLink;
 }

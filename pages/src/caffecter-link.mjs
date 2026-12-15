@@ -16,7 +16,9 @@
  *
  *   linkStart({site, name, fetch}) -> {userCode, deviceCode, interval, expiresIn, verifyUrl} | {error}
  *   linkPoll({site, userCode, deviceCode, fetch}) -> {state: 'waiting' | 'linked' | 'denied' | 'expired' | 'error', ...}
- *   linkCheck(link, {fetch}) -> {linked: true, email} | {linked: false} (unlinked on the site) | {error} (offline)
+ *   linkCheck(link, {fetch}) -> {linked: true, email, zwiftVerified} | {linked: false} (unlinked on the site) | {error}
+ *                               (offline). zwiftVerified = the Zwift ID your account proved on caffecter.com, or null:
+ *                               only the SITE's answer, never read from ZwiftPower here (no answer = not shown verified)
  *   unlinkSelf(link, {fetch})
  *   new LinkFlow({fetch, open, storage, setTimeout, now}).start(site, name, onState) / .cancel()
  */
@@ -69,10 +71,22 @@ export async function linkPoll({site, userCode, deviceCode, fetch: fetchImpl = g
 export async function linkCheck(link, {fetch: fetchImpl = globalThis.fetch} = {}) {
     if (!link || !link.token) return {linked: false};
     const r = await call(fetchImpl, 'GET', `${siteUrl(link.site)}/api/mod/me`, {token: link.token});
-    if (r.status === 200 && r.json.linked) return {linked: true, email: r.json.email};
+    if (r.status === 200 && r.json.linked) return {linked: true, email: r.json.email, zwiftVerified: verifiedIdOf(r.json.zwiftVerified)};
     if (r.status === 401) return {linked: false};
     return {error: r.json.error || `caffecter.com said ${r.status}`};
 }
+
+/* A Zwift ID from the site: a positive whole number, else null (anything odd is "not verified", never a guess). */
+export const verifiedIdOf = v => (Number.isSafeInteger(v) && v > 0 ? v : null);
+
+/* The words under the link: verified (the ID), not verified (with the page to do it), or unknown (offline). */
+export function verifiedText(check) {
+    if (!check || check.error) return {text: "Zwift ID: can't check right now.", verify: false};
+    if (!check.linked) return {text: '', verify: false};
+    if (check.zwiftVerified) return {text: `Zwift ID ${check.zwiftVerified}: verified.`, verify: false};
+    return {text: 'Zwift ID: not verified.', verify: true};
+}
+export const verifyUrl = site => `${siteUrl(site)}/members/verify.html`;
 
 export async function unlinkSelf(link, {fetch: fetchImpl = globalThis.fetch} = {}) {
     if (!link || !link.token) return;

@@ -10,10 +10,12 @@
  *
  * File: NDJSON, gzipped. Line 1: {__capture: 1, format, createdAt, fields, meta}. Then one line per tick:
  *   {t (ms), me: your full nearby entry (or null while you watch someone else), r: [[id, ...values], ...], c?: call,
- *    b?: [[id, weightKg, heightCm], ...]}
+ *    b?: [[id, weightKg, heightCm, bot?], ...]}
  *   values in the order of the header's fields; a value that didn't change since that rider's last row is null, and
  *   trailing unchanged values are left off (readCapture puts them back). b: a rider's weight and height (null when
- *   Sauce has none, as for minors), on the tick they are first seen and again only if they change.
+ *   Sauce has none, as for minors), on the tick they are first seen and again only if they change; bot (v0.101.0,
+ *   capture-1.5): 1 when Sauce's athlete type says PACER_BOT, left off for everyone else, so a reader of 1.5+ knows
+ *   every rider (no Zwift id needed: the index tells bots from people by it).
  *   'power' joined the fields in v0.56.0, 'x' and 'y' in v0.59.0: older files lack them, and their header's fields say so.
  * Marks (the Mark button): {t, mark: kind}.
  * Fast (v0.89.0, Experimental "Record your own state at every update"; research: what happens inside a second): each new
@@ -29,7 +31,7 @@
 // position: the same place the road fields give, in map terms; gaps on roads Sauce has no map for come from it,
 // road-gaps.mjs, and a replay needs it). x.y like the race cards: y = fields added (older readers still read it),
 // x = an incompatible change (aim: never). Readers go by the header's fields, not this name.
-export const CAPTURE_FORMAT = 'capture-1.4';   // 1.3 (v0.89.0): fast lines (fastFields) may follow the ticks; 1.4 (v0.95.0): w (watched) on ticks
+export const CAPTURE_FORMAT = 'capture-1.5';   // 1.3 (v0.89.0): fast lines (fastFields) may follow the ticks; 1.4 (v0.95.0): w (watched) on ticks; 1.5 (v0.101.0): the bot flag in b
 export const RIDER_FIELDS = ['worldTime', 'roadId', 'reverse', 'roadCompletion', 'gapCm', 'roadPosition', 'speed100',
                              'draft', 'powerUp', 'power', 'x', 'y'];
 
@@ -55,9 +57,10 @@ export function riderValues(o) {
 export const WATCHED_FIELDS = ['eventSubgroupId', 'eventDistance', 'progress', 'laps', 'routeId', 'courseId', 'distance'];
 const watchedValues = s => WATCHED_FIELDS.map(k => (s[k] === undefined ? null : s[k]));
 
-/* A rider's body as Sauce gives it: [weightKg, heightCm], each null when hidden (minors have none). */
+/* A rider's body as Sauce gives it: [weightKg, heightCm, bot], weight and height null when hidden (minors have none),
+   bot 1 for a pacer bot (athlete.type PACER_BOT), else 0 (written only as 1). */
 const num = x => (Number.isFinite(x) && x > 0 ? Math.round(x * 10) / 10 : null);
-export const bodyOf = o => [num(o.athlete?.weight), num(o.athlete?.height)];
+export const bodyOf = o => [num(o.athlete?.weight), num(o.athlete?.height), o.athlete?.type === 'PACER_BOT' ? 1 : 0];
 
 /*
  * One tick's values, taken now: {me: your entry, riders: [{athleteId, values, body}], call: {id, state, in} | null,
@@ -95,7 +98,7 @@ export class CaptureRecorder {
         this._released = 0;
         this.ids = new Map();    // athleteId -> random id (this recording only)
         this.prev = new Map();   // random id -> its last values
-        this.bodies = new Map(); // random id -> its last [weightKg, heightCm] written
+        this.bodies = new Map(); // random id -> its last [weightKg, heightCm, bot] written
         this.ticks = 0;
         this._fastWt = null;     // the last fast line's worldTime (v0.89.0)
     }
@@ -130,9 +133,9 @@ export class CaptureRecorder {
             this.prev.set(id, v);
             rows.push([id, ...out]);
             const pb = this.bodies.get(id);
-            if (!pb || pb[0] !== b[0] || pb[1] !== b[1]) {
+            if (!pb || pb[0] !== b[0] || pb[1] !== b[1] || (pb[2] || 0) !== (b[2] || 0)) {
                 this.bodies.set(id, b);
-                bodies.push([id, ...b]);
+                bodies.push(b[2] ? [id, b[0], b[1], 1] : [id, b[0], b[1]]);   // the bot flag only for bots
             }
         }
         const line = {t, me, r: rows};
@@ -174,7 +177,8 @@ export class CaptureRecorder {
 /*
  * A capture file's text back into ticks: {meta, ticks: [{t, me, riders: [{id, worldTime, roadId, …, weight, height}],
  * call}], marks: [{t, mark}], videos: [{t, video}], events: [{t, event}]}. For the analysis and the tests. A rider's
- * weight and height are null until known (and always in files before v0.56.0).
+ * weight and height are null until known (and always in files before v0.56.0); bot is true / false from capture-1.5
+ * on, null (unknown) in older files.
  */
 export function readCapture(text) {
     const lines = String(text).split('\n').filter(Boolean);
@@ -182,7 +186,8 @@ export function readCapture(text) {
     if (!head.__capture) throw new Error('not a capture file');
     const fields = head.fields || RIDER_FIELDS;
     const last = new Map();
-    const body = new Map();   // id -> [weightKg, heightCm]
+    const body = new Map();   // id -> [weightKg, heightCm, bot]
+    const botsKnown = !/^capture-1\.[0-4]$/.test(String(head.format || 'capture-1.0'));   // 1.5+: the flag is there for bots
     const ticks = [], marks = [], videos = [], events = [], fast = [];
     const fastFields = head.fastFields || FAST_FIELDS;
     for (const l of lines.slice(1)) {
@@ -203,13 +208,13 @@ export function readCapture(text) {
             fast.push({t: x.t, ...Object.fromEntries(fastFields.map((k, i) => [k, x.f[i]]))});
             continue;
         }
-        for (const [id, kg, cm] of x.b || []) body.set(id, [kg ?? null, cm ?? null]);
+        for (const [id, kg, cm, bot] of x.b || []) body.set(id, [kg ?? null, cm ?? null, bot === 1]);
         const riders = (x.r || []).map(([id, ...vals]) => {
             const p = last.get(id) || [];
             const full = fields.map((_, i) => (vals[i] === undefined || vals[i] === null ? p[i] : vals[i]));
             last.set(id, full);
-            const [weight, height] = body.get(id) || [null, null];
-            return {id, ...Object.fromEntries(fields.map((f, i) => [f, full[i]])), weight, height};
+            const [weight, height, bot] = body.get(id) || [null, null, false];
+            return {id, ...Object.fromEntries(fields.map((f, i) => [f, full[i]])), weight, height, bot: botsKnown ? bot : null};
         });
         const watched = Array.isArray(x.w) ? {id: x.w[0], ...Object.fromEntries(WATCHED_FIELDS.map((k, i) => [k, x.w[i + 1] ?? null]))} : null;
         ticks.push({t: x.t, me: x.me, riders, call: x.c || null, ...(watched ? {watched} : {})});

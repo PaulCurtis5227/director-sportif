@@ -136,6 +136,8 @@ export const DE = {
     "c.bridge-far": "zu weit zum Zufahren",
     "c.attack": "Attacke",
     "c.hold-w": "halte {n}",
+    "c.front-going": "Spitze geht",
+    "c.front-going-w": "Spitze geht {n}",
     "c.made-it": "geschafft",
     "c.swap-coast": "ausrollen bis zum Stand",
     "c.swap-now": "jetzt wechseln",

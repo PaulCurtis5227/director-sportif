@@ -125,6 +125,8 @@ AERO is called for the fastest 15 seconds before the next arch or the line ("AER
   [caffecter.com/guide.html](https://www.caffecter.com/guide.html).
 - **Something not working?** [Troubleshooting](https://www.caffecter.com/guide/troubleshooting.html) first, then
   [tell us](https://www.caffecter.com/contact.html).
+- **What's new**: every release, and every change to the Zwift model behind the numbers, newest first, at
+  [caffecter.com/news.html](https://www.caffecter.com/news.html).
 
 ## Use
 

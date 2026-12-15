@@ -136,6 +136,8 @@ export const NL = {
     "c.bridge-far": "te ver",
     "c.attack": "aanvallen",
     "c.hold-w": "houd {n}",
+    "c.front-going": "kop gaat",
+    "c.front-going-w": "kop gaat {n}",
     "c.made-it": "gelukt",
     "c.swap-coast": "uitrollen tot stilstand",
     "c.swap-now": "wissel nu",

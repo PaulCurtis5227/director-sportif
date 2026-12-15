@@ -66,7 +66,7 @@ distance; id = their stand-in, as in `r`), and the event lines carry the watched
 the site indexes the race from it and matches riders' FIT files (caffecter api/given.mjs, api/fit-match.mjs).
 
 `format` is `capture-1` before v0.56.0, `capture-1.1` from it (other riders' power and body added) `capture-1.2` from
-v0.59.0 (their map position, x / y: about a third more bytes) and `capture-1.3` from v0.89.0 (fast lines may follow), `capture-1.4` from v0.95.0 (`w` while spectating); readers go by
+v0.59.0 (their map position, x / y: about a third more bytes) and `capture-1.3` from v0.89.0 (fast lines may follow), `capture-1.4` from v0.95.0 (`w` while spectating), `capture-1.5` from v0.101.0 (a pacer bot's `b` ends in 1: Sauce's athlete type, no id); readers go by
 `fields`, so every reader reads both.
 
 At about 3.5–6 MB an hour (gzipped), a two-hour race is ~10 MB.

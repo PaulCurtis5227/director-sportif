@@ -136,6 +136,8 @@ export const IT = {
     "c.bridge-far": "troppo lontano",
     "c.attack": "attacca",
     "c.hold-w": "tieni {n}",
+    "c.front-going": "parte la testa",
+    "c.front-going-w": "parte la testa {n}",
     "c.made-it": "fatta",
     "c.swap-coast": "fermati",
     "c.swap-now": "cambia ora",

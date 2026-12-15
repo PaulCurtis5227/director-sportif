@@ -229,3 +229,17 @@ test('the voice says the seconds left when the number is heard: chime, start and
     const said = new Announcer().offer(bend, {chime: true, voice: true}, 0);
     assert.equal(said.say, 'right in 9');
 });
+
+test('pack calls wait while the best wheel is worth under 1% of your power (v0.100.0); others and the finale do not', async () => {
+    const {dsCall, lowStake, PACK_STAKE_MIN} = await import('../pages/src/calls.mjs');
+    const gap = {meters: {position: {state: 'gapping'}}};
+    const steep = [{id: 'pacing', state: 'steep', word: 'steep', in: 30, priority: 35}];
+    assert.equal(PACK_STAKE_MIN, 0.01);
+    assert.equal(lowStake({packStake: 0.004}), true);
+    assert.equal(lowStake({packStake: 0.02}), false);
+    assert.equal(lowStake({packStake: null}), false, 'unknown: calls as before');
+    assert.equal(lowStake({packStake: 0.004, finale: 'jump'}), false, 'the finish is never held');
+    assert.equal(dsCall(gap, [], {lowStake: true}), null);
+    assert.equal(dsCall(gap, [], {lowStake: false})?.id, 'gap');
+    assert.equal(dsCall(gap, steep, {lowStake: true})?.id, 'pacing', 'the climb\'s own call still said');
+});

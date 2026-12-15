@@ -66,13 +66,14 @@
                 </label>
 
                 <div class="title">Your fitness</div>
+                <div class="setup-missing" data-tab="you" hidden></div>
                 <label title="Your FTP (W) for the FRC meter. Empty: the FTP in your Zwift profile">
                     <key>FTP:</key>
                     <input type="number" name="myFtpW" min="80" max="600" step="1" placeholder="from Zwift" style="--size: 5"/> W
                 </label>
                 <label title="Your FRC (W′, kJ) from WKO or similar: the reserve above FTP">
                     <key>FRC:</key>
-                    <input type="number" name="myFrcKJ" min="5" max="40" step="0.5" value="15" style="--size: 5"/> kJ
+                    <input type="number" name="myFrcKJ" min="5" max="40" step="0.5" placeholder="not set" style="--size: 5"/> kJ
                 </label>
                 <label title="Your max power (W, a few seconds) from WKO or similar (Pmax). What you can still put out falls toward FTP as your FRC goes: the bridge plan never asks for more than that. Empty: 4.5 × FTP">
                     <key>Max power:</key>
@@ -101,6 +102,7 @@
                     <key>Swap button:</key>
                     <input type="checkbox" name="swapButton"/>
                 </label>
+                <div class="setup-missing" data-tab="calls" hidden></div>
                 <label title="The bike you swap to: at go the Director Sportif's bike setting becomes this one, and this one becomes the bike you left (so the next swap goes back). Don't change = the meters keep their bike.">
                     <key>Swap to:</key>
                     <select name="swapBike"></select>
@@ -231,7 +233,11 @@
                             <span class="hint link-status"></span>
                         </div>
                         <div class="link-code" hidden></div>
-                        <label title="Each event recording goes to your caffecter.com account while it records (every 30 s; what's left after Sauce quits goes the next time this window opens), kept like the report page's &quot;Keep this ride&quot;: your history, research, and riders in the same race getting their report from it with their FIT. Your name, Zwift id and heart rate are taken out first. Needs Record every event and a link.">
+                        <div class="link-row verify-row" hidden>
+                            <span class="hint verify-status"></span>
+                            <button type="button" class="verify-button" hidden title="Opens caffecter.com's Zwift ID page in your browser">Verify on caffecter.com</button>
+                        </div>
+                        <label title="Each event recording goes to your caffecter.com account while it records (every 30 s; what's left after Sauce quits goes the next time this window opens), kept like the report page's &quot;Keep this ride&quot;: your history, research, and riders in the same race getting their report from it with their FIT. Your name, Zwift id and heart rate are taken out first. If another rider in a race asks caffecter to delete them, that whole race is deleted there (you're told first and can download it); your own file here is never touched. Beta: kept rides could be lost through a mistake on caffecter's side, so this window's own recordings are your copy. Needs Record every event and a link.">
                             <key>Keep my races on caffecter.com:</key>
                             <input type="checkbox" name="sendRaces"/>
                         </label>

@@ -136,6 +136,8 @@ export const PT = {
     "c.bridge-far": "longe demais",
     "c.attack": "ataca",
     "c.hold-w": "segura {n}",
+    "c.front-going": "a frente vai",
+    "c.front-going-w": "a frente vai {n}",
     "c.made-it": "conseguiu",
     "c.swap-coast": "roda livre até parar",
     "c.swap-now": "troca agora",

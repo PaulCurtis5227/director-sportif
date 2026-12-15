@@ -163,7 +163,7 @@ export const PHRASES = [
     P('c.flyer', 'flyer, go'), P('c.two-flyers', 'two flyers, go'),
     P('c.hr-missing', '{names}: no heart rate'), P('c.hr-back', '{names}: heart rate back'),
     P('c.bridge-now', 'bridge now'), P('c.bridge-last', 'last chance to bridge'), P('c.bridge-climb', 'bridge on the climb'),
-    P('c.bridge', 'bridge'), P('c.bridge-far', 'too far to bridge'), P('c.attack', 'attack'), P('c.hold-w', 'hold {n}'),
+    P('c.bridge', 'bridge'), P('c.bridge-far', 'too far to bridge'), P('c.attack', 'attack'), P('c.hold-w', 'hold {n}'), P('c.front-going', 'front going'), P('c.front-going-w', 'front going {n}'),
     P('c.made-it', 'made it'),
     P('c.togo-min', '{n} minutes to go'), P('c.togo-1min', '1 minute to go'), P('c.togo-s', '{n} seconds to go'),
     P('c.swap-coast', 'coast to a stop'), P('c.swap-now', 'swap now'), P('c.swap-go', 'go go go'),

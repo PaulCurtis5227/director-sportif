@@ -257,7 +257,7 @@ export const VOCAB = {
 export const CALL_WORDS = {
     moveUp: {prep: 'climb', move: 'move up', hold: 'hold spot', late: 'stay in line'},
     sprint: {position: 'top ten', good: 'good spot', 'heads-up': 'sprint', 'window-prep': 'jump', windup: 'get a wheel', last: 'last wheel, be ready', 'last-go': 'jump now',
-             'keep-going': 'keep going', ease: 'ease off', clear: 'safe, coast', 'ease-ftp': 'ease to FTP', window: 'you can go', 'window-aero': 'go, AERO', 'take-wheel': 'wheel, jump', 'take-wheel-light': 'wheel, jump light', 'take-wheel-medium': 'wheel, jump medium', 'take-wheel-hard': 'wheel, jump hard', 'shake-left': 'drift left', 'shake-right': 'drift right', closer: 'dig in'},
+             'keep-going': 'keep going', ease: 'ease off', clear: 'safe, coast', 'ease-ftp': 'ease to FTP', window: 'you can go', 'window-aero': 'go, AERO', 'take-wheel': 'wheel, jump', 'take-wheel-light': 'wheel, jump light', 'take-wheel-medium': 'wheel, jump medium', 'take-wheel-hard': 'wheel, jump hard', 'shake-left': 'drift left', 'shake-right': 'drift right', closer: 'dig in', 'front-going': 'front going'},
     nudge: {wheel: 'ease off', front: 'sit in', line: 'get in line', crowd: 'give room'},
 };
 
@@ -433,7 +433,9 @@ export function directorCalls(ds) {
             const timed = ['position', 'good', 'heads-up'].includes(sp.state);
             // "take the wheel" is its own call type (v0.26.0: turned off without the rest of the finish); "jump in 20":
             // the seconds to the sprint window
-            out.push({id: /^take-wheel/.test(sp.state) ? 'wheel' : 'sprint', state: sp.state, word: CALL_WORDS.sprint[sp.state],
+            // v0.97.0: "front going 370": the watts to ride with them (front-go.mjs)
+            const word = sp.state === 'front-going' && sp.powerW ? `front going ${sp.powerW}` : CALL_WORDS.sprint[sp.state];
+            out.push({id: /^take-wheel/.test(sp.state) ? 'wheel' : 'sprint', state: sp.state, word,
                       in: sp.state === 'window-prep' || sp.state === 'window-aero' ? roundIn(sp.inS) : timed ? roundIn(toLine) : null, for: null, priority: sp.priority});
         } else if (/^fire-/.test(sp.state)) {
             const name = sp.state.slice(5);   // SprintCoach's own names: AERO, VAN, GHOST, BURRITO, ARROWS

@@ -395,7 +395,7 @@ html[data-theme="transparent-dark"] .tile {
 }
 
 /* a rider with no heart rate (meters.mjs hrChecker): red until acknowledged */
-#hr-check, #gap-note, #keep-note, #reminder {
+#hr-check, #gap-note, #keep-note, #setup-note, #reminder {
     margin: 0.3em 0.4em 0;
     padding: 0.3em 0.5em;
     border-radius: 0.3em;
@@ -419,17 +419,37 @@ html[data-theme="transparent-dark"] .tile {
     color: #222;
 }
 
+/* a setting the numbers need, not set (meters.mjs setupNoter, v0.97.0): yellow, something to do; on the settings
+   page the same words by the fields */
+#setup-note, .setup-missing {
+    background: #f9c74f;
+    color: #222;
+}
+
+/* v0.98.0: only soft settings missing (a delay, not a guess: the swap bike): gray */
+#setup-note.soft, .setup-missing.soft {
+    background: #d0d0d0;
+    color: #222;
+}
+
+.setup-missing {
+    margin: 0.3em 0;
+    padding: 0.3em 0.5em;
+    border-radius: 0.3em;
+    font-weight: 600;
+}
+
 /* a pen reminder (meters.mjs reminderChecker): blue, a question to answer before the start */
 #reminder {
     background: #277da1;
     color: #fff;
 }
 
-#hr-check[hidden], #gap-note[hidden], #keep-note[hidden], #reminder[hidden], #reminder button[hidden] {
+#hr-check[hidden], #gap-note[hidden], #keep-note[hidden], #setup-note[hidden], .setup-missing[hidden], #reminder[hidden], #reminder button[hidden] {
     display: none;
 }
 
-#hr-check .row, #gap-note .row, #keep-note .row, #reminder .row {
+#hr-check .row, #gap-note .row, #keep-note .row, #setup-note .row, #reminder .row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -440,7 +460,7 @@ html[data-theme="transparent-dark"] .tile {
     margin-top: 0.3em;
 }
 
-#hr-check .text, #gap-note .text, #keep-note .text, #reminder .text {
+#hr-check .text, #gap-note .text, #keep-note .text, #setup-note .text, #reminder .text {
     flex: 1 1 14em;
     font-weight: 600;
 }
@@ -449,7 +469,7 @@ html[data-theme="transparent-dark"] .tile {
     opacity: 0.45;
 }
 
-#hr-check button, #gap-note button, #keep-note button, #reminder button {
+#hr-check button, #gap-note button, #keep-note button, #setup-note button, #reminder button {
     flex: 0 0 auto;
     font-weight: 600;
 }

@@ -28,7 +28,7 @@ test('capture: other riders keep position, draft, power, weight and height under
     assert.equal(cap.ticks[0].riders.length, 2);
     for (const r of cap.ticks[0].riders) {
         assert.match(r.id, /^[0-9a-f]{8}$/);
-        assert.deepEqual(Object.keys(r).sort(), ['id', ...RIDER_FIELDS, 'weight', 'height'].sort());
+        assert.deepEqual(Object.keys(r).sort(), ['id', ...RIDER_FIELDS, 'weight', 'height', 'bot'].sort());
         assert.equal(r.draft, 50);
         assert.equal(r.speed100, 4000);
         assert.equal(r.power, 300);
@@ -148,7 +148,7 @@ test('watching a race with no rider of your own (v0.95.0): the watched rider\'s 
             {athleteId: 556, gapDistance: -2, athlete: {}, state: st(i, {eventSubgroupId: 77, eventDistance: 99 * i})}]);
     }
     const text = [rec._metaLine(), ...rec._lines].join('\n');
-    assert.equal(JSON.parse(text.split('\n')[0]).format, 'capture-1.4');
+    assert.equal(JSON.parse(text.split('\n')[0]).format, 'capture-1.5');
     assert.ok(!/Watched Name|555|"heartrate"/.test(text), 'no name, Zwift id or heart rate');
     const cap = readCapture(text);
     const w = cap.ticks[2].watched;
@@ -158,4 +158,22 @@ test('watching a race with no rider of your own (v0.95.0): the watched rider\'s 
     const own = new CaptureRecorder({meta: {}, now: 1000});
     own.tick(1000, [{athleteId: 1, self: true, watching: false, state: st(0)}, {athleteId: 555, watching: true, state: st(0)}]);
     assert.ok(!own._lines.some(l => l.includes('"w"')));
+});
+
+test('capture: a pacer bot is flagged (1.5), everyone else false; no id needed; older files say unknown', () => {
+    const rec = new CaptureRecorder();
+    const bot = entry(7, {gap: 4});
+    bot.athlete = {...bot.athlete, type: 'PACER_BOT'};
+    const person = entry(8, {gap: -2});
+    person.athlete = {...person.athlete, type: 'NORMAL'};
+    rec.tick(10, [entry(1, {self: true}), bot, person, entry(9)]);
+    rec.tick(11, [entry(1, {self: true}), bot, person, entry(9)]);
+    const lines = rec._lines.map(l => JSON.parse(l));
+    assert.deepEqual(lines[0].b.map(x => x.length), [4, 3, 3], 'the flag written for the bot only');
+    assert.equal(lines[0].b[0][3], 1);
+    assert.equal(lines[1].b, undefined);
+    const cap = readCapture([rec._metaLine(), ...rec._lines].join('\n'));
+    assert.deepEqual(cap.ticks.map(t => t.riders.map(r => r.bot)), [[true, false, false], [true, false, false]]);
+    const old = [JSON.stringify({__capture: 1, format: 'capture-1.4', createdAt: 1, fields: RIDER_FIELDS, meta: {}}), rec._lines[0]].join('\n');
+    assert.deepEqual(readCapture(old).ticks[0].riders.map(r => r.bot), [null, null, null], 'before 1.5: unknown');
 });

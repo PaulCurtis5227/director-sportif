@@ -238,7 +238,7 @@ export const FINALE_CALLS = {'run-in': new Set(['sprint', 'wheel', 'powerup', 'c
  * 'main' (every call but bends), 'bend' (bends only: their own lane, v0.57.0) or 'all'; audible(id): only calls you
  * can hear compete (v0.57.0: a silent call no longer holds back a lower one you hear).
  */
-export function dsCall(data, extra = [], {finale = null, through = false, lane = 'all', audible = null} = {}) {
+export function dsCall(data, extra = [], {finale = null, through = false, lane = 'all', audible = null, lowStake = false} = {}) {
     const only = finale ? FINALE_CALLS[finale] : null;
     const m = data && data.meters;
     if (!m) return null;
@@ -269,6 +269,7 @@ export function dsCall(data, extra = [], {finale = null, through = false, lane =
         if (lane === 'main' && x.id === 'bend') continue;
         if (lane === 'bend' && x.id !== 'bend') continue;
         if (through && isHoldCall(x)) continue;
+        if (lowStake && PACK_CALLS.has(x.id)) continue;   // the wheel isn't worth 1% of your power now (v0.100.0)
         if (audible && !audible(x.id)) continue;
         if (!best || (x.priority ?? 0) > (best.priority ?? 0)) best = x;
     }
@@ -284,14 +285,25 @@ export const movingThrough = ds => !!ds && Number.isFinite(ds.throughKmh) && ds.
  * voice failing): the line shows what the voice picks from.
  */
 export function engineCall(data, ds, audible = null) {
-    const o = {finale: (ds && ds.finale) || null, through: movingThrough(ds), audible};
+    const o = {finale: (ds && ds.finale) || null, through: movingThrough(ds), audible, lowStake: lowStake(ds)};
     const extra = directorCalls(ds);
     return dsCall(data, extra, {...o, lane: 'main'}) || dsCall(data, extra, {...o, lane: 'bend'});
 }
 
 /* The calls to sound, one per lane: {main, bend}, each among the calls you can hear (audible(id)). */
+/*
+ * v0.100.0 (the user, 2026-12-14: "calls fast and furious on a hill ... not that they meant much since the draft was 0";
+ * "the real test is, is it enough to get me dropped"): the pack's calls wait while the best wheel is worth under 1% of
+ * your power (ds.packStake; about a second in a 2-minute climb). 12-14 Lady Liberty's 7% at 8–11 km/h: a perfect wheel
+ * 0.7–1.7 W of ~160 W, 11 calls in 3 min -> 2 (the climb's own). A race climb at 18–20 km/h and 300 W: 8–12 W, kept.
+ * Not the climb, finish, power-up, card, surface, bend or join calls; nothing in the finish (finale) is held.
+ */
+export const PACK_STAKE_MIN = 0.01;
+export const PACK_CALLS = new Set(['pass', 'passed', 'gap', 'blocked', 'step', 'alongside', 'moveUp', 'nudge']);
+export const lowStake = ds => !!ds && !ds.finale && Number.isFinite(ds.packStake) && ds.packStake < PACK_STAKE_MIN;
+
 export function engineCalls(data, ds, audible = null) {
-    const o = {finale: (ds && ds.finale) || null, through: movingThrough(ds), audible};
+    const o = {finale: (ds && ds.finale) || null, through: movingThrough(ds), audible, lowStake: lowStake(ds)};
     const extra = directorCalls(ds);
     return {main: dsCall(data, extra, {...o, lane: 'main'}), bend: dsCall(data, extra, {...o, lane: 'bend'})};
 }

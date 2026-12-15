@@ -140,6 +140,8 @@ export const ES = {
     'c.bridge-far': 'muy lejos para enlazar',
     'c.attack': 'ataca',
     'c.hold-w': 'mantén {n}',
+    'c.front-going': 'se va la cabeza',
+    'c.front-going-w': 'se va la cabeza {n}',
     'c.made-it': 'conseguido',
     'c.togo-min': 'quedan {n|minuto|minutos}',
     'c.togo-1min': 'queda 1 minuto',
