@@ -59,8 +59,6 @@ export const CA = {
     'w.room': 'espai',
     'w.box': 'caixa',
     'w.edge': 'vora',
-    'w.step-left': 'surt a l\'esquerra',
-    'w.step-right': 'surt a la dreta',
     'w.drop-back': 'deixa\'t caure',
     'w.go-harder': 'més fort',
     'w.go-wide': 'obre\'t',

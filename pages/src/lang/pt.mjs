@@ -55,8 +55,6 @@ export const PT = {
     "w.room": "espaço",
     "w.box": "caixa",
     "w.edge": "beirada",
-    "w.step-left": "sai pra esquerda",
-    "w.step-right": "sai pra direita",
     "w.drop-back": "recua",
     "w.go-harder": "mais forte",
     "w.go-wide": "abre",

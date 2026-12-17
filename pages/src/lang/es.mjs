@@ -59,8 +59,6 @@ export const ES = {
     'w.room': 'espacio',
     'w.box': 'caja',
     'w.edge': 'borde',
-    'w.step-left': 'sal a la izquierda',
-    'w.step-right': 'sal a la derecha',
     'w.drop-back': 'déjate caer',
     'w.go-harder': 'más fuerte',
     'w.go-wide': 'abre',

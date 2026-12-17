@@ -55,8 +55,6 @@ export const NL = {
     "w.room": "ruimte",
     "w.box": "box",
     "w.edge": "rand",
-    "w.step-left": "stap links",
-    "w.step-right": "stap rechts",
     "w.drop-back": "zak terug",
     "w.go-harder": "harder",
     "w.go-wide": "ga breed",

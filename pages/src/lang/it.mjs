@@ -55,8 +55,6 @@ export const IT = {
     "w.room": "spazio",
     "w.box": "scatola",
     "w.edge": "bordo",
-    "w.step-left": "esci sinistra",
-    "w.step-right": "esci destra",
     "w.drop-back": "arretra",
     "w.go-harder": "più forte",
     "w.go-wide": "allarga",

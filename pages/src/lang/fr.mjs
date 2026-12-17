@@ -55,8 +55,6 @@ export const FR = {
     "w.room": "de la place",
     "w.box": "boîte",
     "w.edge": "bord",
-    "w.step-left": "sors à gauche",
-    "w.step-right": "sors à droite",
     "w.drop-back": "recule",
     "w.go-harder": "plus fort",
     "w.go-wide": "passe large",

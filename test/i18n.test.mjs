@@ -60,7 +60,7 @@ test('every word the Director Sportif shows or says is in the table (a new word 
         for (const w of [`${name} now`, `${name} at jump`, name, `use ${name}`, `keep ${name}`]) words.add(w);
     }
     for (const w of ['skip it', 'position', 'KOM', 'sprint', 'KOM line', 'sprint line', 'burrito, move over', 'burritos done',
-                     'steep', 'over top', 'left', 'right', 'FEATHER now', 'ANVIL now', 'step left', 'step right',
+                     'steep', 'over top', 'left', 'right', 'FEATHER now', 'ANVIL now',
                      'supertuck in 6', 'jump', 'coast', '85% FTP', '3 of 12 fired', 'move over']) words.add(w);
     const missing = [...words].filter(w => !inTable(w));
     assert.deepEqual(missing, []);
@@ -173,6 +173,19 @@ test('slots: read from a phrase', () => {
     assert.deepEqual(slotsOf('{word} in {n} for {m}'), ['word', 'n', 'm']);
 });
 
+/* A reviewer's wording kept although it takes longer to say than SAY_EXTRA_MAX_S over the English, while the reviewer is
+ * asked for a short spoken form ({screen, say}). German, 2026-12-16 (the user: "go with the reviewer's changes, we will
+ * ask him about the ones that are too long"). Empty the list as the short forms come in. */
+const SAY_LONG_ASKED = {de: ['w.stay', 'w.split', 'w.drift-back', 'w.change-wheel', 'w.coast', 'w.low', 'c.hold-spot', 'c.last-wheel',
+    'c.safe-coast', 'c.wheel-jump', 'c.wheel-jump-light', 'c.wheel-jump-medium', 'c.wheel-jump-hard', 'c.flyer', 'c.two-flyers']};
+
+test('the shipped languages: a reviewer\'s wording waiting for a short spoken form is listed, nothing else', () => {
+    for (const [k, ids] of Object.entries(SAY_LONG_ASKED)) {
+        const long = tooLong(PHRASES, k).map(x => x.id);
+        assert.deepEqual(ids.filter(id => !long.includes(id)), [], `${k}: listed but no longer too long: take it off the list`);
+    }
+});
+
 test('the shipped languages: a reviewed one has every phrase, a draft may miss new ones (English); slots kept, nothing much longer to say', () => {
     const shipped = Object.entries(LANGS).filter(([k, L]) => k !== 'en' && k !== 'pig' && !L.custom);
     assert.deepEqual(shipped.map(([k]) => k).sort(), ['ca', 'de', 'es', 'fr', 'it', 'nl', 'pt']);
@@ -188,7 +201,7 @@ test('the shipped languages: a reviewed one has every phrase, a draft may miss n
                 assert.deepEqual(slotsOf(s).sort(), slotsOf(e.en).sort(), `${k} ${e.id}`);
             }
         }
-        assert.deepEqual(tooLong(PHRASES, k), [], `${k}: too long to say`);
+        assert.deepEqual(tooLong(PHRASES, k).map(x => x.id).filter(id => !(SAY_LONG_ASKED[k] || []).includes(id)), [], `${k}: too long to say`);
         assert.ok(html.includes(`<option value="${k}">`), `${k} in the Language choice`);
     }
     assert.deepEqual(tableProblems(), []);
