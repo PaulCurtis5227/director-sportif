@@ -15,7 +15,7 @@
  * plan = the scored segment; power = what to do with the power-up you hold at an arch that gives one (a sprint can
  * be both, like the Tower Sprint).
  *
- * Card: {cardVersion, id, name, route, date, format ('points', 'scratch'…: the race's, not the file's), items, …}.
+ * Card: {cardVersion, id, name, route, routeId?, date, format ('points', 'scratch'…: the race's, not the file's), items, …}.
  *
  * The format's contract. Riders keep card files and don't all update, so old and new must meet safely:
  *   - cardVersion is the text "x.y". y goes up with ANY change to the format; x only for an incompatible one, and the
@@ -36,9 +36,11 @@
  * segment is on the road (segment-live.mjs), and km means nothing outside the race. Older mods ignore it.
  * 1.2 (v0.55.6): pacing.start {waitAtM, goS, goW}: a standing start, stopped waitAtM before the banner (below 0), goS
  * seconds from "go" to the banner at goW. The director says go when the riders coming will catch you there.
+ * 1.3 (v0.102.0): the card's routeId (Zwift's route id, a number): matched first (cardFitsRoute), so a route newer
+ * than the rider's Sauce, which has no name for it, still finds its card. Older mods match by route name as before.
  */
 
-export const CARD_VERSION = '1.2';  // text: as a number, 1.10 would read as 1.1
+export const CARD_VERSION = '1.3';  // text: as a number, 1.10 would read as 1.1
 export const CARD_FEATURES = [];   // the features this mod knows, for an item's `needs`
 export const WARN_S = 70;          // a scored segment is called this long before it (at your speed)
 export const ARCH_WARN_S = 40;     // an arch that gives a power-up
@@ -61,13 +63,23 @@ export const itemKey = item => `${item.km}|${item.name}`;
  */
 export const routeKey = name => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-export function cardFitsRoute(card, routeName) {
-    return !!(card && card.route && routeName) && routeKey(card.route) === routeKey(routeName);
+/*
+ * route = the route's name, or {id, name} (Zwift's route id, Sauce's name). A card naming Zwift's route id (routeId)
+ * matches by id first (v0.102.0; 2026-12-15: Miles of Isles was newer than the rider's Sauce, whose built-in route list
+ * had no name for it, so the card the rider made never matched); a different id is never that route, whatever its name.
+ */
+export function cardFitsRoute(card, route) {
+    if (!card) return false;
+    const r = route && typeof route === 'object' ? route : {name: route};
+    const cardId = card.routeId != null && card.routeId !== '' ? Number(card.routeId) : NaN;
+    const id = r.id != null && r.id !== '' ? Number(r.id) : NaN;
+    if (Number.isFinite(cardId) && Number.isFinite(id)) return cardId === id;
+    return !!(card.route && r.name) && routeKey(card.route) === routeKey(r.name);
 }
 
-/* The index entry for a route (index.json entries carry "route"); several -> the one dated nearest to now. */
-export function cardForRoute(entries, routeName, now = Date.now()) {
-    const fits = (entries || []).filter(e => cardFitsRoute(e, routeName));
+/* The index entry for a route (entries carry "route", maybe "routeId"; route as cardFitsRoute); several -> the one dated nearest to now. */
+export function cardForRoute(entries, route, now = Date.now()) {
+    const fits = (entries || []).filter(e => cardFitsRoute(e, route));
     const dist = e => (e.date ? Math.abs(Date.parse(e.date) - now) : Infinity);
     return fits.sort((a, b) => dist(a) - dist(b))[0] || null;
 }

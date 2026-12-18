@@ -232,6 +232,18 @@ export const SPLIT_SAY_S = 8;   // a split's word is a call only in its first se
 export const SPLIT_HOLD_S = 5;
 /* v0.79.0: you are still turning (a bend's next call waits) when Zwift's heading turns TURN_NOW_DEG_S+ over TURN_NOW_S */
 export const TURN_NOW_S = 2, TURN_NOW_DEG_S = 6;
+// a bend waits while a turn the other way this big comes first on the road (v0.102.0; 2026-12-17 37:57, "right in 6" on
+// Makuri while a 29° left still came first, turned at ~4°/s: under TURN_NOW_DEG_S, under BEND_MIN_DEG; the right 9 s on)
+export const BEND_AGAINST_FIRST_DEG = 20;
+/* The rough stretch ahead worth a surface call, or null: not the surface you're on now (rough), its next stretch waits. */
+export function surfaceToCall(rough, ahead) {
+    return ahead && !(rough && ahead.surface === rough) ? ahead : null;
+}
+/* A turn the other way of BEND_AGAINST_FIRST_DEG+ starts before bend x and isn't behind you (along = bendsAlong). */
+export function otherWayFirst(along, x) {
+    return along.some(y => y !== x && y.startM < x.startM && y.endM > 0 && y.right !== x.right &&
+                           Math.abs(y.angleDeg) >= BEND_AGAINST_FIRST_DEG);
+}
 // the feather's countdown: said once its target has held still this long and is this close (v0.79.0)
 export const FEATHER_SETTLE_S = 3, FEATHER_SAY_S = 30;
 /* The Position level's seat stays on the road (v0.77.1; the user, 2026-12-03: "a position arrow point left when pinned
@@ -803,7 +815,10 @@ export class MeterEngine {
         if (this.roadMap && me.self && !settling) {
             const rough = surface && surface !== 'pavement' && surface !== 'sand' ? surface : null;
             const ah = this.roadMap.ahead(s, 600, this.routeAhead ? this.routeAhead.sections(s) : null, {skip: rough});
-            if (ah) {
+            // ...but not the same surface again while you're still on it (v0.102.0; the user, 2026-12-17, a wrong-call mark
+            // at 6:37: "the wood in XXX was talking about the wood I was already on": 250 m of wood on Makuri while "wood
+            // in 40 … 20" counted down to the next, 485 m on): its countdown starts once you're off this one
+            if (surfaceToCall(rough, ah)) {
                 const inS = secsAlong(roadAhead, ah.inM, vAhead);
                 const outS = secsAlong(roadAhead, ah.inM + ah.lengthM, vAhead);
                 surfaceAhead = {surface: ah.surface, inS, forS: !ah.open && inS != null && outS != null ? outS - inS : null};
@@ -861,7 +876,7 @@ export class MeterEngine {
                 const nowSide = inNow ? (inNow.right ? 'right' : 'left') : turningNow;
                 const against = x => nowSide != null && (x.right ? 'right' : 'left') !== nowSide;
                 if (nowSide && this.levelBend && (this.levelBend.right ? 'right' : 'left') !== nowSide) this.levelBend = null;   // into a bend the other way: that seat is done
-                const candidates = fromMap ? along.filter(x => Math.abs(x.angleDeg) >= BEND_MIN_DEG && x.startM >= BEND_LOOK_M[0] && !against(x))
+                const candidates = fromMap ? along.filter(x => Math.abs(x.angleDeg) >= BEND_MIN_DEG && x.startM >= BEND_LOOK_M[0] && !against(x) && !otherWayFirst(along, x))
                     : [this.bendMap.nextBend(s, 200, undefined, sections)].filter(Boolean);
                 const ctx = {v, q: draftQ ?? 0, cap: cap ?? 0.14, cda: model.cda, fRollN: model.crr * model.massKg * G,
                              lookM: fromMap ? lookM : undefined};

@@ -286,7 +286,7 @@ import {EventMoving} from './event-moving.mjs';
 import {kindOf} from './bike-kind.mjs';
 import {missingSetup, guessesOf, setupText, setupTab, setupSoft, FRC_GUESS_KJ} from './setup-check.mjs';
 
-export const DS_VERSION = '0.101.1';
+export const DS_VERSION = '0.102.0';
 const BIKE_IDS = BIKES.map(b => b.id);
 // Pen test (v0.94.0, pen-test.mjs): your state made to look like an event's pen; every event lookup goes through evRpc,
 // which answers the fake event's and passes the rest to Sauce

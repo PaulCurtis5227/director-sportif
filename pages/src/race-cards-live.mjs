@@ -20,7 +20,7 @@ import {loadIndex, loadCard, readyCard, cardForRoute, cardCall, sprintLineAhead,
 
 /* The cards to pick from: the shipped index's entries and the imported cards (entries carrying the card itself). */
 export function cardEntries(shipped = [], imported = []) {
-    return [...shipped, ...(imported || []).map(card => ({id: card.id, name: card.name, route: card.route, date: card.date,
+    return [...shipped, ...(imported || []).map(card => ({id: card.id, name: card.name, route: card.route, routeId: card.routeId ?? null, date: card.date,
                                                           imported: true, card}))];
 }
 
@@ -86,9 +86,10 @@ export class RaceCards {
         this.routeId = routeId;
         this.card = null;
         const idx = this.index ? Promise.resolve(this.index) : loadIndex(this.fetchJSON).then(x => (this.index = x));
-        Promise.all([idx, Promise.resolve().then(() => this.routeName(routeId))])
+        Promise.all([idx, Promise.resolve().then(() => this.routeName(routeId)).catch(() => null)])
             .then(([entries, name]) => {
-                const entry = cardForRoute(cardEntries(entries, this.imported()), name);
+                // by Zwift's route id too: a route newer than the rider's Sauce has no name there (v0.102.0)
+                const entry = cardForRoute(cardEntries(entries, this.imported()), {id: routeId, name});
                 return entry ? loadEntry(this.fetchJSON, entry) : null;
             })
             .then(card => {
