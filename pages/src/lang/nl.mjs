@@ -184,4 +184,11 @@ export const NL = {
     "c.ramp-up": "vermogen opbouwen",
     "r.yes": "Ja",
     "r.yes-all": "Ja op alles",
+
+    "r.pick": "klopt niet? kies de jouwe",
+    "p.setup": "startklaar: {names}",
+    "p.setup-check": "startklaar: fiets checken",
+    "p.setup-q": "startklaar?",
+    "p.go": "Nu klaarzetten",
+    "p.running": "bezig…",
 };

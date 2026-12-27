@@ -19,13 +19,13 @@ test('the Stream Deck URL: Sauce\'s rpc v2, "self" and {dsSwap: slot} as base64u
 test('a swap from the Stream Deck: once per press, held until the clear lands; one set before the DS opened is stale', () => {
     const me = x => ({self: true, ...(x ? {[DECK_SWAP_KEY]: x} : {})});
     const d = new DeckSwap();
-    assert.deepEqual(d.update(me(2)), {slot: 2, stale: true}, 'pressed while the DS was closed: clear, no trade');
+    assert.deepEqual(d.update(me(2)), {slot: 2, stale: true, confirmed: false}, 'pressed while the DS was closed: clear, no trade');
     assert.equal(d.update(me(2)), null, 'the clear not landed yet');
     assert.equal(d.update(me(0)), null);
-    assert.deepEqual(d.update(me(3)), {slot: 3, stale: false}, 'a press');
+    assert.deepEqual(d.update(me(3)), {slot: 3, stale: false, confirmed: false}, 'a press');
     assert.equal(d.update(me(3)), null);
     assert.equal(d.update(me(null)), null);
-    assert.deepEqual(d.update(me(2)), {slot: 2, stale: false}, 'the next press');
+    assert.deepEqual(d.update(me(2)), {slot: 2, stale: false, confirmed: false}, 'the next press');
     assert.equal(d.update({self: false, [DECK_SWAP_KEY]: 2}), null, 'only your own entry');
     assert.equal(new DeckSwap().update(me(null)) ?? 'none', 'none');
 });

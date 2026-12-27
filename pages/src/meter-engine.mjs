@@ -24,6 +24,10 @@
  *                 'none' | 'contact' (the Contact tile, named 2026-12-09), bumpKj this ride
  *   altM          v0.96.0: your altitude (m, Zwift's); toTopM the meters of climbing to the climb's top, topInM the road to
  *                 it (m), null off a climb (altitude.mjs climbTopAhead)
+ *   timeTrial     2026-12-25: true when run as a time trial (a race with no draft for you, a TT bike you get no draft on,
+ *                 or the event / your mode says so)
+ *   cdaRead       2026-12-25, PLAN §44: your CdA read live on this bike, with its ± (cda-read.mjs): null | {cda, sd, source, bare
+ *                 (socks taken out), draft, power}; worked out every CDA_EVERY_MS. Research only (no tile, no calls)
  *   packStake     v0.100.0: what the best wheel is worth now, as a share of your power: the most draft you can get at
  *                 your size and speed (predictedCap × ½ρv³) over your power (at least half your FTP, so coasting slowly
  *                 isn't "everything at stake"); null unknown. Pack calls wait under PACK_STAKE_MIN (calls.mjs)
@@ -98,6 +102,7 @@ import {RHO, G} from './engine/model/constants.mjs';
 import {heightOf} from './engine/model/physics.mjs';
 import {escalatorsAsRidden} from './engine/model/escalators.mjs';
 import {BumpWatch} from './bump.mjs';
+import {CdaRead, cdaRecordOf} from './cda-read.mjs';
 import {BikeKindWatch} from './bike-kind.mjs';
 import {climbTopAhead} from './altitude.mjs';
 import {freshEntries, DraftClassifier} from './engine/riders-live.mjs';
@@ -120,6 +125,9 @@ import {tuckState, TuckDrag} from './engine/supertuck.mjs';
  * seconds to tuck speed at the speed you gained over the last windowS, shown only when it's within soonS.
  */
 export const TUCK_SOON = {windowS: 3, minGainKmhS: 0.2, soonS: 15};
+export const TT_DRAFT_W = 5;          // a draft this big (draftless.mjs DRAFT_SOME_W): you're not on a TT bike
+export const TT_DRAFT_MS = 120000;    // ... for two minutes after it
+export const CDA_EVERY_MS = 10000;   // 2026-12-25, PLAN §44: the CdA read worked out every 10 s (it sorts up to an hour of states)
 
 /*
  * v0.66.2 (2026-11-12 ToW stage 3, the user: "The super tuck messages were wrong. I was never going to hit the needed
@@ -331,7 +339,8 @@ export class MeterEngine {
     constructor({gapCurve = new GapCurve({learn: false}), modelFor = me => riderModel({athlete: me.athlete}), roadMap = null,
                  routeAhead = null, raceCards = null,
                  fitnessFor = me => ({ftpW: me.athlete && me.athlete.ftp, frcJ: FRC_DEFAULT_KJ * 1000}),
-                 raceFor = () => null, ttFor = () => null} = {}) {
+                 raceFor = () => null, ttFor = () => null, noDraftFor = () => null} = {}) {
+        this.noDraftFor = noDraftFor;   // noDraftFor(me): true when the event's rule gives nobody a draft (the rule, not your bike)
         this.ttFor = ttFor;   // ttFor(me): true in a time trial / race of truth by the event (no drafting, TT type) or your mode
         this.aeroPick = new AeroPick();   // v0.91.0: AERO in a time trial, at the fastest 15 s before the next arch / the line
         this.ttEnd = new TtEndCount();    // v0.91.0: "2 minutes / 1 minute / 30 seconds to go" in a time trial
@@ -421,6 +430,9 @@ export class MeterEngine {
         this.draftlessWatch = new DraftlessWatch();   // you get no draft at all (a TT bike, a time trial): pack calls off
         this.bumpWatch = new BumpWatch();   // v0.90.0: steering into the rail or a rider
         this.bikeKind = new BikeKindWatch();   // v0.98.0: road or TT after a swap, from the balance BumpWatch measures
+        this.cdaRead = new CdaRead();   // 2026-12-25, PLAN §44: your CdA read live with its ± (cda-read.mjs; PLAN §44); reset on a swap
+        this.cdaKey = null; this.cdaShown = null; this.cdaAt = -Infinity;
+        this.cdaNotes = [];   // the reads of bikes just left, for the recording (meters.mjs drains them)
         this.bendLast = null;                 // the bend cue's state last tick (called once it holds two ticks)
         this.sprintCoach = new SprintCoach();
         this.frontGo = new FrontGo();   // v0.97.0: the front of your group going (front-go.mjs)
@@ -477,6 +489,15 @@ export class MeterEngine {
         return this.throughPts.reduce((a, x) => a + x.d, 0) / this.throughPts.length;
     }
 
+    /* A swap or a new bike / wheels setting: the bike just left's read is kept for the recording, then the read starts over. */
+    cdaSwap() {
+        const [bike, wheels] = (this.cdaKey || '|').split('|');
+        const note = cdaRecordOf(this.cdaRead.read({socks: !!this.cdaSocks}), {bike: bike || null, wheels: wheels || null, why: 'swap'});
+        if (note) this.cdaNotes.push(note);
+        this.cdaRead.reset();
+        this.cdaShown = null;
+    }
+
     update(all) {
         if (!Array.isArray(all)) return null;
         const me = meterRider(all);
@@ -527,6 +548,8 @@ export class MeterEngine {
         // shown 3.1 m because a rider half a lane over was 0.4 m ahead; 110 of 350 "back off" ticks were on another rider)
         const L = inline ? {...layoutL, gapAhead: inline.gap} : layoutL;
         const settling = this.teleport.settling(me.athleteId, {wt: s.worldTime, x: s.x, y: s.y, v});
+        // the race card looked up at once in an event, the pen's teleport settling or not (only its calls wait)
+        if (this.raceCards && me.self && this.raceCards.watch) this.raceCards.watch(s);
         // moving up through your group (calls.mjs THROUGH_KMH, v0.57.0): you minus your group's median speed, km/h, over
         // THROUGH_S; none alone, in a pair or while settling
         const throughKmh = this.through(s.worldTime, !settling && L.size >= 3 && Number.isFinite(L.vGroup) ? (v - L.vGroup) * 3.6 : null);
@@ -574,6 +597,18 @@ export class MeterEngine {
         const bump = me.self ? this.bumpWatch.update({wt: s.worldTime, roadId: s.roadId, roadPosition: s.roadPosition, steer: s.activeSteer,
             power, v, height: heightOf(s), massKg: model.massKg, steadyW: c.aero + c.roll - (s.draft || 0) + packW,
             pause: settling || !!s.activePowerUp || !!s.coffeeStop}) : null;
+        // 2026-12-25, PLAN §44: the live CdA read, on the bike set (a new bike or wheels starts it over; meters.mjs resets it on a swap)
+        if (me.self && !settling) {
+            const key = model.bike + '|' + model.wheels;
+            if (key !== this.cdaKey) { this.cdaSwap(); this.cdaKey = key; }
+            this.cdaSocks = !!model.socks;
+            this.cdaRead.update({wt: s.worldTime, v, power, draftW: s.draft || 0, powerUp: !!s.activePowerUp || !!s.coffeeStop,
+                                 height: heightOf(s), massKg: model.massKg, crr: model.crr, pushing: !!this.bumpWatch.pushing});
+            if (s.worldTime - this.cdaAt >= CDA_EVERY_MS || s.worldTime < this.cdaAt) {
+                this.cdaAt = s.worldTime;
+                this.cdaShown = this.cdaRead.read({socks: !!model.socks});
+            }
+        }
         if (me.self && this.bumpWatch.left != null && !this.bumpWatch.pushing) {
             this.bikeKind.update({wt: s.worldTime, left: this.bumpWatch.left, airW: c.aero, cda: model.cda, draftW: s.draft || 0, power});
         }
@@ -731,7 +766,30 @@ export class MeterEngine {
         // the power-up you hold, on any bike (v0.46.1; the user, 2026-10-26: "if we have a power up yes the call should
         // come": AERO on the Hanzo cut the drag 0.25 -> 0.17). On a TT bike the next arch takes it (tt: race card calls)
         const held = me.gameState ? me.gameState.availablePowerUp || null : null;
-        const tt = base.bike === 'tt';
+        // the TT bike setting only while you get no draft (2026-12-25 Crêpe Escape: a Stream Deck test the night before
+        // left the setting on TT, the event put everyone on the R4000, you drafted all race, and the DS ran it as a
+        // time trial: no sprint coach, "30 seconds to go" while the wheel jumped). Zwift gives a TT bike no draft in a
+        // pack (draftless.mjs), so real draft in the last TT_DRAFT_MS = not on one
+        if (me.self && (s.draft || 0) >= TT_DRAFT_W) this.draftAt = s.worldTime;
+        const drafting = me.self && this.draftAt != null && s.worldTime - this.draftAt >= 0 && s.worldTime - this.draftAt < TT_DRAFT_MS;
+        // a bike read in the pen with no type (a halo: Zwift's list gives it none; meters.mjs sets bikeUnknown {sg}):
+        // the setting is not trusted in that event; the start tells (the user, 2026-12-25: "Leave type as unknown at the
+        // start. The first 10 seconds will tell you if it is draftable"): real draft = it drafts (road), the draftless
+        // read (10 s on a wheel, no draft) = a TT bike, unless the event's rule gives nobody a draft (the user: "The rule will tell you if
+        // it is a no draft event. Not that you are on a tt bike"): a TT / TTT by type or your mode still tells. bikeFound for meters.mjs
+        const unknown = me.self && this.bikeUnknown && this.bikeUnknown.sg === s.eventSubgroupId ? this.bikeUnknown : null;
+        if (unknown && unknown.wt == null) unknown.wt = s.worldTime;
+        if (me.self && this.bikeUnknown && !unknown && s.eventSubgroupId) this.bikeUnknown = null;   // another event
+        if (unknown) {
+            const drafted = this.draftAt != null && this.draftAt >= unknown.wt && drafting;
+            const noDraft = !!draftless && this.noDraftFor(me) !== true;
+            if (drafted || noDraft) {
+                this.bikeFound = {bike: drafted ? 'road' : 'tt', was: base.bike, sg: unknown.sg, draftW: s.draft || 0};
+                this.bikeUnknown = null;
+            }
+        }
+        const tt = base.bike === 'tt' && !drafting && !unknown;
+        if (me.self && base.bike === 'tt' && drafting && !this.ttDraftNoted) { this.ttDraftNoted = true; this.ttDraftNote = {bike: 'tt', draftW: s.draft || 0}; }
         // a time trial (v0.91.0; the user, 2026-12-09: "We want to use the power ups we have to get to the end the
         // fastest. If we have enough to sprint we aren't doing it right"): a race event with no draft for you (a TT bike, a
         // race of truth) or the event / your mode says so. No sprint coach: power-ups by speed, a countdown to the line
@@ -1108,6 +1166,8 @@ export class MeterEngine {
             toTopM: top ? top.riseM : null, topInM: top ? top.inM : null,   // v0.96.0: the climb's top (altitude.mjs)
             netDraftQ: settling || !(cap > 0) || !(v > 3) ? null : Math.max(0, (s.draft || 0) - packW) / (cap * 0.5 * RHO * v ** 3),
             draftQ: settling || !(cap > 0) || !(v > 3) ? null : Math.max(0, s.draft || 0) / (cap * 0.5 * RHO * v ** 3),
+            cdaRead: me.self ? this.cdaShown : null,
+            timeTrial: ttRace,   // 2026-12-25: run as a time trial (no sprint coach; power-ups by speed; a countdown)
             packStake: !(cap > 0) || !me.self ? null : (cap * 0.5 * RHO * Math.max(0, v) ** 3) / Math.max(power, (fit.ftpW || 200) / 2),
             positionW: pos.w,
             positionNote: pos.note,
@@ -1174,7 +1234,7 @@ export class MeterEngine {
             demandFtpW: (me.self ? (this.fitnessFor(me) || {}).ftpW : null) || (me.athlete && me.athlete.ftp) || null,
             packState: settling ? 'settling' : packCostState(sit, L),
             holdingState: hold.state,
-            cdaState: model.source === 'your CdA' ? 'yours' : model.hidden && model.hidden.length ? 'guessed' : 'model',
+            cdaState: model.source === 'your CdA' ? 'yours' : model.kept ? 'kept' : model.hidden && model.hidden.length ? 'guessed' : 'model',
         };
         return {me, ds};
     }

@@ -177,6 +177,10 @@ export const PHRASES = [
     P('c.start-in', 'start in {n} seconds'),   // v0.92.0: in the pen
     P('c.ramp-up', 'ramp up power'),           // v0.94.0: in the pen, 5 s before the start
     P('r.yes', 'Yes'), P('r.yes-all', 'Yes to all'),   // v0.94.0: the reminder box's buttons
+    P('r.pick', 'not it? pick yours'),                 // 2026-12-25: the bike / wheels reminder's list
+    // the pen setup (2026-12-25, pen-setup.mjs): what Set up now will do, said as "pen setup?"
+    P('p.setup', 'pen setup: {names}'), P('p.setup-check', 'pen setup: check the bike'), P('p.setup-q', 'pen setup?'),
+    P('p.go', 'Set up now'), P('p.running', 'setting up…'),
     P('c.join-min', 'join in {n} minutes'), P('c.join-1min', 'join in 1 minute'), P('c.join-now', 'join now: {n} seconds'),
     P('c.next-min', 'next event in {n} minutes'), P('c.next-1min', 'next event in 1 minute'), P('c.next-s', 'next event: {n} seconds'),
     // a call's seconds (calls.mjs callWords): "steep in 25 for 10"

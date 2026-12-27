@@ -16,6 +16,39 @@ import {rangeLevel, DEFAULT_RANGES} from './tiles.mjs';
 
 export const DATA_VERSION = 1;
 export const CHANNEL = 'director-sportif/v1';
+/*
+ * The same object through Sauce (v0.103.0; the user, 2026-12-19: the Grid on a phone, from Sauce's web server, got no
+ * data: a BroadcastChannel only reaches pages in the same browser). The DS also puts it on your own athlete data
+ * (rpc.updateAthleteData self {dsData}), so it rides Sauce's 'athlete/self' (and your nearby entry) to any device;
+ * ~1.5 KB a tick. Recordings leave it out (capture.mjs). A display uses it only while the channel is silent.
+ */
+export const DS_ATHLETE_KEY = 'dsData';
+export const SAUCE_STALE_MS = 5000;   // its ts unchanged this long: the DS window is gone (Sauce keeps the last object)
+
+/* The data object on a Sauce athlete entry, or null (none, cleared, another version). */
+export const dataFromAthlete = ad => {
+    const d = ad && ad[DS_ATHLETE_KEY];
+    return d && typeof d === 'object' && d.v === DATA_VERSION && d.meters ? d : null;
+};
+
+/* Sauce's copy for a display: the object while its ts keeps moving. ts is the DS PC's clock, so on another device only
+   its change counts, measured on the display's own clock. */
+export class SauceFeed {
+    constructor() {
+        this.lastTs = null;
+        this.movedAt = -Infinity;
+    }
+
+    update(ad, now = Date.now()) {
+        const d = dataFromAthlete(ad);
+        if (!d) return null;
+        if (d.ts !== this.lastTs) {
+            this.lastTs = d.ts;
+            this.movedAt = now;
+        }
+        return now - this.movedAt < SAUCE_STALE_MS ? d : null;
+    }
+}
 
 /*
  * Gap is shown wheel to wheel, as riders think of it (the user, 2026-10-30: "6 inches in a tight pack"); the engine's
@@ -246,6 +279,7 @@ export const VOCAB = {
         ...COMMON,
         model: {word: '', help: 'Your bike type × your size from the Zwift profile.'},
         yours: {word: '', help: 'The CdA you entered in settings.'},
+        kept: {word: '', help: 'Measured on your rides on the bike you ride, kept by the Garage Attendant.'},
         guessed: {word: '', help: 'Your bike type × a guessed size (height or weight hidden in your profile).'},
     },
 };

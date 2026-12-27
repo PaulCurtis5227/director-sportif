@@ -165,6 +165,13 @@ export const DE = {
     'c.ramp-up': 'Leistung hochfahren',
     'r.yes': 'Ja',
     'r.yes-all': 'Ja zu allem',
+
+    'r.pick': 'nicht richtig? wähl deins',
+    'p.setup': 'Startvorbereitung: {names}',
+    'p.setup-check': 'Startvorbereitung: Rad prüfen',
+    'p.setup-q': 'Startvorbereitung?',
+    'p.go': 'Jetzt vorbereiten',
+    'p.running': 'bereite vor…',
     'c.join-min': 'beitreten in {n|Minute|Minuten}',
     'c.join-1min': 'beitreten in 1 Minute',
     'c.join-now': 'jetzt beitreten: {n} s',

@@ -62,7 +62,12 @@ export const sauceRouteName = getRoute => routeId => Promise.resolve(getRoute(ro
 
 export class RaceCards {
     /* segments: segment-live.mjs SegmentCards, for a free ride; leads() -> {leadS, turnLeadS}, how early to say a call. */
-    constructor({fetchJSON, routeName, planFor = () => ({}), imported = () => [], segments = null, leads = () => ({})}) {
+    constructor({fetchJSON, routeName, planFor = () => ({}), imported = () => [], segments = null, leads = () => ({}), onCard = () => {},
+                 eventRoute = () => null}) {
+        this.onCard = onCard;
+        // the event subgroup's route (Sauce's getEventSubgroup routeId), or null while unknown: Zwift's state keeps the
+        // free ride's routeId for ~30 s after joining (2026-12-24 Crepe Escape pen: 32 s), the subgroup has it at once
+        this.eventRoute = eventRoute;      // (card | null, routeId): the card for an event's route, once known (ga-card.mjs)
         this.fetchJSON = fetchJSON;
         this.routeName = routeName;
         this.planFor = planFor;
@@ -86,23 +91,43 @@ export class RaceCards {
         this.routeId = routeId;
         this.card = null;
         const idx = this.index ? Promise.resolve(this.index) : loadIndex(this.fetchJSON).then(x => (this.index = x));
-        Promise.all([idx, Promise.resolve().then(() => this.routeName(routeId)).catch(() => null)])
-            .then(([entries, name]) => {
-                // by Zwift's route id too: a route newer than the rider's Sauce has no name there (v0.102.0)
-                const entry = cardForRoute(cardEntries(entries, this.imported()), {id: routeId, name});
-                return entry ? loadEntry(this.fetchJSON, entry) : null;
-            })
+        idx.then(entries => {
+            // a card naming Zwift's route id (card 1.3+, every card made on caffecter.com) is found at once; only one
+            // without it waits for Sauce's route name, a lookup that can take a while in the pen (2026-12-25: the Race
+            // card buttons lit a minute after entering it)
+            const byId = cardForRoute(cardEntries(entries, this.imported()), {id: routeId, name: null});
+            if (byId) return byId;
+            return Promise.resolve().then(() => this.routeName(routeId)).catch(() => null)
+                .then(name => cardForRoute(cardEntries(entries, this.imported()), {id: routeId, name}));
+        })
+            .then(entry => (entry ? loadEntry(this.fetchJSON, entry) : null))
             .then(card => {
-                if (this.routeId === routeId) this.card = card;
+                if (this.routeId !== routeId) return;
+                this.card = card;
+                try { this.onCard(card, routeId); } catch (e) { console.warn('race card', e); }
             })
             .catch(e => console.warn('race card', e));
+    }
+
+    /* Look up the card as soon as you're in an event (the pen too), before any call is wanted (meter-engine). */
+    watch(s) {
+        const r = this.routeOf(s);
+        if (r != null) this.ensure(r);
+    }
+
+    /* The route an event is on: its subgroup's, else Zwift's state; null outside an event. */
+    routeOf(s) {
+        if (!s || !s.eventSubgroupId) return null;
+        let r = null;
+        try { r = this.eventRoute(s.eventSubgroupId); } catch (e) { r = null; }
+        return r != null ? r : s.routeId ?? null;
     }
 
     /* The card's call now, or null: by race distance in an event, by where the segment is on the road in a free ride. */
     call(s, {held = null, v = 0, tt = false, riders = []} = {}) {
         if (s && !s.eventSubgroupId && this.segments) return this.segments.call(s, {held, v, tt, riders, ...this.leads()});
-        if (!s || !s.eventSubgroupId || s.routeId == null) return null;
-        this.ensure(s.routeId);
+        if (this.routeOf(s) == null) return null;
+        this.ensure(this.routeOf(s));
         if (!this.card) return null;
         const c = cardCall({card: this.card, plan: this.planFor(this.card.id) || {}, edM: s.eventDistance, v, held, tt, leadS: this.leads().leadS});
         return c && c.state ? c : null;
@@ -110,15 +135,15 @@ export class RaceCards {
 
     /* Meters to the next arch that gives a power-up (the feather looks no further), or null. */
     nextArch(s, {tt = false} = {}) {
-        if (!s || !s.eventSubgroupId || s.routeId == null) return null;
-        this.ensure(s.routeId);
+        if (this.routeOf(s) == null) return null;
+        this.ensure(this.routeOf(s));
         if (!this.card) return null;
         return nextArchM({card: this.card, plan: this.planFor(this.card.id) || {}, edM: s.eventDistance, tt});
     }
 
     sprintLine(s) {
-        if (!s || !s.eventSubgroupId || s.routeId == null) return null;
-        this.ensure(s.routeId);
+        if (this.routeOf(s) == null) return null;
+        this.ensure(this.routeOf(s));
         if (!this.card) return null;
         const l = sprintLineAhead({card: this.card, plan: this.planFor(this.card.id) || {}, edM: s.eventDistance});
         return l ? {toLineM: l.toLineM, key: itemKey(l.item)} : null;

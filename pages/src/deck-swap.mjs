@@ -15,12 +15,25 @@
  * wheels <-> swapWheels) and the no-draft-means-TT watch starts over.
  * A dsSwap already set when the DS starts (pressed while it was closed) is stale: cleared, not acted on.
  * Pure: your nearby entry in, what to do out.
+ * v0.103.1 (the race video of 2026-12-20, 8:31: a deck swap at 33 km/h in a race): moving in an event, Zwift greys out
+ * the garage's FRAME and WHEELS, so a Stream Deck's keys swap nothing (they wandered into HEAD GEAR) while its web request
+ * still said "a swap happened". Such a signal no longer trades the bike (deckTrades). A swap the Garage Attendant saw
+ * happen comes as {"dsSwap": {"slot": 2, "confirmed": true}} and always trades.
  *
- *   new DeckSwap().update(me) -> null | {slot, stale} (clear it either way; act only when !stale)
+ *   new DeckSwap().update(me) -> null | {slot, stale, confirmed} (clear it either way; act only when !stale)
+ *   deckTrades({confirmed, inEvent, speedKmh}) -> whether to trade the bike for it
  */
 
 export const DECK_SWAP_KEY = 'dsSwap';
 export const DECK_URL_SELF = 'InNlbGYi';   // base64url of '"self"'
+// at or above this in an event Zwift's garage won't change the bike (the Garage Attendant's stopped: Ask.StoppedKmh)
+export const DECK_RACE_STOPPED_KMH = 1;
+
+/* A swap signal trades the bike unless it came while moving in an event and nothing confirmed the swap. */
+export function deckTrades({confirmed = false, inEvent = false, speedKmh = 0} = {}) {
+    if (confirmed) return true;
+    return !(inEvent && Number.isFinite(speedKmh) && speedKmh >= DECK_RACE_STOPPED_KMH);
+}
 
 /* The URL for a Stream Deck key: slot = the garage slot your key swaps with slot 1 (2 or 3; any truthy value works). */
 export function deckSwapUrl(slot = 2, {port = 1080} = {}) {
@@ -47,6 +60,7 @@ export class DeckSwap {
         }
         if (this.clearing) return null;   // our clear hasn't landed yet: not a second press
         this.clearing = true;
-        return {slot: v, stale: first};
+        const sure = typeof v === 'object';   // the Garage Attendant's: {slot, confirmed}
+        return {slot: sure ? (v.slot ?? null) : v, stale: first, confirmed: sure && v.confirmed === true};
     }
 }

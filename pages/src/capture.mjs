@@ -35,6 +35,10 @@ export const CAPTURE_FORMAT = 'capture-1.5';   // 1.3 (v0.89.0): fast lines (fas
 export const RIDER_FIELDS = ['worldTime', 'roadId', 'reverse', 'roadCompletion', 'gapCm', 'roadPosition', 'speed100',
                              'draft', 'powerUp', 'power', 'x', 'y'];
 
+/* The DS's own data object on your entry (ds-data.mjs DS_ATHLETE_KEY, v0.103.0): left out of the recording. Here by
+   name, not imported, so this file stays free of the display code. */
+export const DS_DATA_KEY = 'dsData';
+
 /* Your own state, every update (v0.89.0): speed km/h and altitude / distance m as Sauce gives them, power W, grade. */
 export const FAST_FIELDS = ['worldTime', 'speed', 'power', 'altitude', 'distance', 'grade', 'roadId', 'roadTime', 'roadCompletion', 'draft', 'powerUp'];
 export function fastValues(s) {
@@ -124,6 +128,10 @@ export class CaptureRecorder {
      * {id, state, in} or null. The mark buffer (mark-dump.mjs) keeps these and writes a dump through here.
      */
     tickValues(t, me, riders, call = null, watched = null) {
+        if (me && me[DS_DATA_KEY] !== undefined) {   // our own data object through Sauce (v0.103.0): not recorded
+            me = {...me};
+            delete me[DS_DATA_KEY];
+        }
         const rows = [], bodies = [];
         for (const {athleteId, values: v, body: b} of riders) {
             const id = this._id(athleteId);

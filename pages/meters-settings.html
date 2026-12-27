@@ -59,6 +59,7 @@
                 <label title="Aero Lightning socks cut air drag ~1%">
                     <key>Aero socks:</key>
                     <input type="checkbox" name="aeroSocks"/>
+                    <span class="hint ga-socks" hidden></span>
                 </label>
                 <label title="Your own CdA (m², e.g. 0.290), from a ride report: replaces the bike, wheels and socks estimate. Leave empty to use them.">
                     <key>My CdA:</key>
@@ -152,6 +153,14 @@
                 </div>
                 <select class="card" title="Race card"></select>
                 <div class="hint card-info"></div>
+                <div class="card-setups" hidden>
+                    <div class="hint">Your setups on this card, for the Garage Attendant's Race card buttons: handed to
+                        it once you're in this card's race. Change them from your Garage Attendant garage.
+                        <span class="card-setup-note"></span>
+                        <button type="button" class="card-setup-reset" hidden title="Drop your changes: the card's own setups">Use the card's</button></div>
+                    <div class="card-setup-edit" hidden></div>
+                    <ul class="card-setup-lines"></ul>
+                </div>
                 <div class="card-items"></div>
             </div>
 
@@ -242,8 +251,26 @@
                             <input type="checkbox" name="sendRaces"/>
                         </label>
                         <div class="hint send-status"></div>
+                        <label title="The Garage Attendant's lists, sent after every change (a learn, a new bike, wheel or stage, a hidden bike, a setup saved): your bikes in Zwift's order with their stages and wheel lists, the bikes you hid, your clothing and wheel names, your setups, and your Zwift level. Names and places only: no pictures. Race cards on caffecter.com pick from it. Untick and caffecter.com deletes it. Needs a link.">
+                            <key>Send my garage to caffecter.com:</key>
+                            <input type="checkbox" name="sendGarage"/>
+                        </label>
+                        <div class="hint garage-status"></div>
                     </div>
                 </form>
+                <!-- Recent recordings (v0.103.1): what this computer keeps 7 days after a save, to save again -->
+                <div class="recent-box">
+                    <div class="title">Recent recordings</div>
+                    <div class="hint">Every recording stays on this computer for 7 days after it's saved, because the
+                        Director Sportif can't tell whether a file really reached Downloads. If one is missing (a save window
+                        cancelled or lost), save it again here. Runs under 2 minutes outside an event don't open a save
+                        window at all: they're only kept here.</div>
+                    <div class="recent-list"></div>
+                    <div class="recent-tools">
+                        <button type="button" class="recent-refresh">Refresh</button>
+                        <span class="recent-status"></span>
+                    </div>
+                </div>
                 <!-- Marks (v0.93.0): shown only with Mark buttons on (Experimental tab) -->
                 <div class="marks-section" hidden>
                     <form id="marks">

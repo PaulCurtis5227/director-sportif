@@ -122,7 +122,7 @@ test('power level: a climb ahead is seen coming', () => {
 });
 
 // a steady group on the flat (meters.test.mjs groupRide): you behind the wheel at wheel gap gapM - 1.5
-function groupRide(engine, {seconds, n = 5, gapM = 4.5, kmh = 40, meIndex = 2, t0 = 100000}) {
+function groupRide(engine, {seconds, n = 5, gapM = 4.5, kmh = 40, meIndex = 2, t0 = 100000, sg = undefined, myDraft = 60}) {
     let r;
     for (let k = 0; k < seconds; k++) {
         const wt = t0 + k * 1000, all = [];
@@ -130,7 +130,8 @@ function groupRide(engine, {seconds, n = 5, gapM = 4.5, kmh = 40, meIndex = 2, t
             const ahead = (meIndex - i) * gapM;
             all.push({athleteId: i + 1, self: i === meIndex, watching: i === meIndex, gapDistance: -ahead, athlete: {height: 183, weight: 75},
                       state: {worldTime: wt, speed: kmh, courseId: 6, roadId: 5, roadTime: 505000, reverse: false, roadPosition: 0,
-                              power: 220, altitude: 100, grade: 0, draft: i === 0 ? 0 : 60, x: kmh / 3.6 * wt / 10 + ahead * 100, y: 0}});
+                              power: 220, altitude: 100, grade: 0, draft: i === 0 ? 0 : i === meIndex ? myDraft : 60, x: kmh / 3.6 * wt / 10 + ahead * 100, y: 0,
+                              ...(sg ? {eventSubgroupId: sg} : {})}});
         }
         r = engine.update(all);
     }
@@ -236,4 +237,53 @@ test('still turning (v0.79.0): Zwift\'s heading falling = a right turn; a straig
     const g = new MeterEngine();
     for (let t = 0; t <= 3; t++) g.turningNow({worldTime: 1e9 + t * 1000, heading: 50 + t * (TURN_NOW_DEG_S / 2)});
     assert.equal(g.turningNow({worldTime: 1e9 + 4000, heading: 50 + 4 * TURN_NOW_DEG_S / 2}), null, 'a slow drift: straight');
+});
+
+test('a TT bike setting while you draft: not a time trial (2026-12-25 Crêpe Escape); with no draft it is', async () => {
+    const {riderModel} = await import('../pages/src/engine/model/index.mjs');
+    const ttModel = me => riderModel({athlete: me.athlete, bike: 'tt'});
+    const drafting = new MeterEngine({fitnessFor: () => ({ftpW: 234, frcJ: 16000}), raceFor: () => true, modelFor: ttModel});
+    assert.equal(groupRide(drafting, {seconds: 20}).ds.timeTrial, false, 'drafting 60 W: a road race whatever the setting');
+    const front = new MeterEngine({fitnessFor: () => ({ftpW: 234, frcJ: 16000}), raceFor: () => true, modelFor: ttModel});
+    assert.equal(groupRide(front, {seconds: 5, meIndex: 0}).ds.timeTrial, true, 'no draft seen: the TT bike counts');
+    const road = new MeterEngine({fitnessFor: () => ({ftpW: 234, frcJ: 16000}), raceFor: () => true});
+    assert.equal(groupRide(road, {seconds: 20}).ds.timeTrial, false);
+});
+
+test('a pen-read bike of no type (a halo): the TT setting waits; the start tells (draft = road, none = TT)', async () => {
+    const {riderModel} = await import('../pages/src/engine/model/index.mjs');
+    const ttModel = me => riderModel({athlete: me.athlete, bike: 'tt'});
+    const mk = ({ttFor = () => null, noDraftFor = () => null} = {}) => new MeterEngine({fitnessFor: () => ({ftpW: 234, frcJ: 16000}), raceFor: () => true, modelFor: ttModel, ttFor, noDraftFor});
+    // at the front, no draft yet: the TT setting would count, but the bike is unknown
+    const front = mk();
+    front.bikeUnknown = {sg: 7, bike: 'Halo: R4000'};
+    assert.equal(groupRide(front, {seconds: 5, meIndex: 0, sg: 7}).ds.timeTrial, false, 'unknown: not a TT yet');
+    assert.equal(front.bikeFound, undefined);
+    // on a wheel with draft: it drafts, so road
+    const halo = mk();
+    halo.bikeUnknown = {sg: 7, bike: 'Halo: R4000'};
+    groupRide(halo, {seconds: 3, sg: 7});
+    assert.equal(halo.bikeFound.bike, 'road');
+    assert.equal(halo.bikeUnknown, null);
+    // on a wheel, no draft for 10 s+: a TT bike
+    const tt = mk();
+    tt.bikeUnknown = {sg: 7, bike: 'Halo: Espada'};
+    const r = groupRide(tt, {seconds: 15, sg: 7, myDraft: 0});
+    assert.equal(tt.bikeFound && tt.bikeFound.bike, 'tt');
+    assert.equal(r.ds.timeTrial, true);
+    // a TT event by type (or your mode) still tells: no draft on a wheel there = a TT bike
+    const tte = mk({ttFor: () => true});
+    tte.bikeUnknown = {sg: 7, bike: 'Halo: Espada'};
+    groupRide(tte, {seconds: 15, sg: 7, myDraft: 0});
+    assert.equal(tte.bikeFound && tte.bikeFound.bike, 'tt');
+    // the no-drafting rule: no draft for anyone, so it tells nothing about the bike
+    const nd = mk({ttFor: () => true, noDraftFor: () => true});
+    nd.bikeUnknown = {sg: 7, bike: 'Halo: R4000'};
+    groupRide(nd, {seconds: 15, sg: 7, myDraft: 0});
+    assert.equal(nd.bikeFound, undefined);
+    // another event: forgotten
+    const other = mk();
+    other.bikeUnknown = {sg: 7, bike: 'Halo: R4000'};
+    groupRide(other, {seconds: 2, sg: 8, meIndex: 0});
+    assert.equal(other.bikeUnknown, null);
 });

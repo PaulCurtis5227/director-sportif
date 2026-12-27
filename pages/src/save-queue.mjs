@@ -16,6 +16,25 @@
 
 export const SAVE_STALE_S = 60;
 export const OPEN_WAIT_S = 15;
+// v0.103.1 (the user, 2026-12-20: Sauce opened and closed for quick experiments, and each start asked to save a little
+// run, so Cancel became the habit): a recording this short that never saw an event opens no save window; it's kept
+// 7 days like any saved one and listed under Recent recordings (Record tab), where Save again downloads it
+export const QUIET_SAVE_S = 120;
+
+/* No save window for this recording: startedAt / endedAt in ms, event = it was in an event at some point. */
+export function quietSave({startedAt, endedAt, event = false} = {}) {
+    if (event || !Number.isFinite(startedAt) || !Number.isFinite(endedAt)) return false;
+    return endedAt - startedAt < QUIET_SAVE_S * 1000;
+}
+
+/* The Recent recordings list (Record tab): stored rides kept as saved, newest first, with their length. */
+export function recentList(rides, nowMs = Date.now()) {
+    return (rides || []).filter(r => r && r.savedAt)
+        .sort((a, b) => b.startedAt - a.startedAt)
+        .map(r => ({id: r.id, name: r.name, startedAt: r.startedAt, savedAt: r.savedAt,
+                    minutes: Number.isFinite(r.updatedAt) ? Math.max(0, Math.round((r.updatedAt - r.startedAt) / 60000)) : null,
+                    ageDays: Math.floor((nowMs - r.savedAt) / 86400_000)}));
+}
 
 export function holdSaves({sg = null, ended = false, lastTickMs = null, nowMs = Date.now(), openedMs = 0} = {}) {
     if (!lastTickMs) return nowMs - openedMs < OPEN_WAIT_S * 1000;

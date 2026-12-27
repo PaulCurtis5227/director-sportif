@@ -184,4 +184,11 @@ export const PT = {
     "c.ramp-up": "aumenta a potência",
     "r.yes": "Sim",
     "r.yes-all": "Sim para tudo",
+
+    "r.pick": "outra? escolha",
+    "p.setup": "preparação: {names}",
+    "p.setup-check": "preparação: verificar a bike",
+    "p.setup-q": "preparação?",
+    "p.go": "Preparar agora",
+    "p.running": "preparando…",
 };

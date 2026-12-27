@@ -245,21 +245,26 @@ import {MeterEngine} from './meter-engine.mjs';
 import {RoadMap} from './engine/road-map.mjs';
 import {SurfaceLearn} from './engine/surface-learn.mjs';
 import {riderModel, BIKES, DEFAULT_BIKE, WHEELS, DEFAULT_WHEELS} from './rider-model.mjs';
-import {Reminders, reminderList, reminderText, REMINDER_ITEMS, REMINDER_OWN_KEY, READ_S} from './reminders.mjs';
+import {Reminders, reminderList, reminderText, REMINDER_ITEMS, REMINDER_OWN_KEY, READ_S, PICK_SETTING, PICK_WORDS} from './reminders.mjs';
 import {setStyles, windowFitter, options} from './window-ui.mjs';
 import {Speaker} from './engine/speech.mjs';
 import {bikeCheckText} from './engine/bike-check.mjs';
 import {engineCall, engineCalls, Announcer, BEND_LANE, CALL_TYPES, deliveryGridHTML, deliveryDefaults, deliveryFor,
     audioDelayOf, CHIME_WAIT_S, SPEECH_START_S, SPEECH_WORD_S}
     from './calls.mjs';
-import {buildData, CHANNEL} from './ds-data.mjs';
+import {buildData, CHANNEL, DS_ATHLETE_KEY} from './ds-data.mjs';
 import {allWords} from './grid-fields.mjs';
 import {RouteAhead, sauceRouteLoader} from './route-ahead.mjs';
 import {RaceCards, cardEntries, loadEntry, importCard, sauceRouteName} from './race-cards-live.mjs';
+import {aeroSocksOf, aeroSocksNow} from './ga-socks.mjs';
+import {cdaRecordOf, CDA_REC_S} from './cda-read.mjs';
+import {comboOf, keptOf, withKept, eventBikeOf, eventCombo, dsEventOf, CdaHand, GA_CDA_KEY, DS_CDA_KEY, DS_EVENT_KEY} from './ga-cda.mjs';
+import {GaCardWriter, setupLines, setupsOf, cardSetupsKey, garageChoices, gaCardOf} from './ga-card.mjs';
+import {PenSetup, penWork, penText, penAsks, checkedBike, bikeTypeOf} from './pen-setup.mjs';
 import {SegmentCards} from './segment-live.mjs';
 import {CaptureRecorder} from './capture.mjs';
 import {Checkpoint, idbStore, leftovers, recoveredBlob, markSaved, purgeSaved, CHECKPOINT_S, gzip} from './engine/checkpoint.mjs';
-import {SaveQueue, holdSaves} from './save-queue.mjs';
+import {SaveQueue, holdSaves, quietSave, recentList} from './save-queue.mjs';
 import {AutoRecord, AUTO_LEAD_S, AUTO_TAIL_S, eventLapsOf} from './engine/auto-record.mjs';
 import {ObsClient} from './engine/obs-client.mjs';
 import {VideoClock, obsActive, obsPlanText} from './video-clock.mjs';
@@ -273,11 +278,12 @@ import {GapNote, sauceOffTag} from './gap-note.mjs';
 import {OutcomeWatch, OUTCOME, OUTCOME_TONES} from './outcome.mjs';
 import {LinkFlow, readLink, writeLink, linkCheck, unlinkSelf, siteUrl, LINK_KEY, verifiedText, verifyUrl} from './caffecter-link.mjs';
 import {RideSender, idbSendStore, SEND_STATUS_KEY} from './ride-sender.mjs';
+import {GarageSender, GARAGE_KEYS, GARAGE_STATUS_KEY} from './garage-send.mjs';
 import {JoinWatch, PenStartWatch, ServerClock, upcomingSignups, wordsBeforeNumber, penCalls, START_AT_S} from './join-watch.mjs';
 import {SwapCoach, goSOf} from './swap.mjs';
 import {setLanguage, languageFrom, translate, spoken, LANGUAGE_KEY, LANGUAGE_KEYS, ACCEPT_KEY, LANGS, OVERRIDES_KEY, setOverrides, PHRASES,
         sampleOf, shippedText, phraseProblem, exportOverrides, tooLong} from './i18n.mjs';
-import {DeckSwap, DECK_SWAP_KEY} from './deck-swap.mjs';
+import {DeckSwap, DECK_SWAP_KEY, deckTrades} from './deck-swap.mjs';
 import {Intent, modeOf, MARKS, MODES, PLANS as INTENT_PLANS, ACTIONS} from './intent.mjs';
 import {MarkBuffer, dumpText, dumpName, safeSettings, logText, AFTER_S as MARK_AFTER_S, BEFORE_S as MARK_BEFORE_S} from './mark-dump.mjs';
 import {MarkList, idbMarkStore, MARKS_CHANGED_KEY, installId} from './mark-store.mjs';
@@ -286,7 +292,7 @@ import {EventMoving} from './event-moving.mjs';
 import {kindOf} from './bike-kind.mjs';
 import {missingSetup, guessesOf, setupText, setupTab, setupSoft, FRC_GUESS_KJ} from './setup-check.mjs';
 
-export const DS_VERSION = '0.102.0';
+export const DS_VERSION = '0.104.0';
 const BIKE_IDS = BIKES.map(b => b.id);
 // Pen test (v0.94.0, pen-test.mjs): your state made to look like an event's pen; every event lookup goes through evRpc,
 // which answers the fake event's and passes the rest to Sauce
@@ -324,7 +330,9 @@ function download(blob, name) {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    // v0.103.1: freed after 10 min, not 10 s: the save window may sit unanswered (behind Zwift) while the file is still
+    // to be read (2026-12-20: a race's save never reached Downloads; the store still had it)
+    setTimeout(() => URL.revokeObjectURL(url), 600_000);
 }
 
 const stamp = (ms = Date.now()) => {
@@ -398,6 +406,7 @@ export const SETTING_DEFAULTS = {
     caffecterSite: 'www',      // which site Link to Caffecter links to (caffecter-link.mjs SITES; staging for testing)
     linkName: 'My Zwift computer',   // what the site's account page calls this copy
     sendRaces: false,          // keep my races on caffecter.com: sent while they record (ride-sender.mjs; linked, events only)
+    sendGarage: false,         // send my garage (the Garage Attendant's settings) to caffecter.com after each change (garage-send.mjs)
     // pen reminders (v0.92.0, reminders.mjs): each off until ticked in the Reminders tab
     ...Object.fromEntries(REMINDER_ITEMS.map(it => [it.key, false])),
     [REMINDER_OWN_KEY]: '',
@@ -510,9 +519,10 @@ function bikeChecker({speak, refit, onBike}) {
  * (and Yes to all once they were all answered in an earlier entry), said again every 30 s; gone at the start. What was
  * answered is kept per event, so a reopened window offers Yes to all.
  */
-function reminderChecker({refit, say, cardName}) {
+function reminderChecker({refit, say, cardName, onPick, asksFor = (list) => list}) {
     const box = document.querySelector('#reminder');
     const text = box.querySelector('.text');
+    const pick = box.querySelector('.pick');
     const yes = box.querySelector('.yes');
     const yesAll = box.querySelector('.yes-all');
     const load = () => {
@@ -539,6 +549,16 @@ function reminderChecker({refit, say, cardName}) {
         shownId = null;
         if (last) last();
     });
+    // the bike / wheels reminder's list: a pick sets that setting and answers the reminder (as Yes, no wait)
+    pick.addEventListener('change', () => {
+        const key = shownId && PICK_SETTING[shownId];
+        if (!key || !pick.value) return;
+        Common.settingsStore.set(key, pick.value);
+        onPick(key, pick.value);
+        if (rem.yes(shownId)) keep();
+        shownId = null;
+        if (last) last();
+    });
     yesAll.addEventListener('click', () => {
         if (rem.yesAll()) keep();
         shownId = null;
@@ -550,7 +570,8 @@ function reminderChecker({refit, say, cardName}) {
             const get = k => Common.settingsStore.get(k);
             const s = me.state;
             const show = (now = Date.now()) => {
-                const r = rem.update({sg: s.eventSubgroupId || null, inPen: inPen(me), list: reminderList(get), now});
+                // only what couldn't be checked, and none while the pen setup waits for its press or runs (pen-setup.mjs)
+                const r = rem.update({sg: s.eventSubgroupId || null, inPen: inPen(me), list: asksFor(reminderList(get), me), now});
                 if (!r) return close();
                 const words = reminderText(r.item, {bike: nameOf(BIKES, get('bike') || DEFAULT_BIKE),
                                                     wheels: nameOf(WHEELS, get('wheels') || DEFAULT_WHEELS),
@@ -560,9 +581,15 @@ function reminderChecker({refit, say, cardName}) {
                     clearTimeout(readTimer);
                     readTimer = setTimeout(() => { yes.disabled = yesAll.disabled = false; }, READ_S * 1000);
                 }
+                const key = PICK_SETTING[r.item.id];
                 if (r.item.id !== shownId || text.dataset.words !== words) {
-                    text.textContent = r.item.own ? words : translate(words).text;
+                    text.textContent = r.item.own ? words : translate(words).text + (key ? ' ' + translate(PICK_WORDS).text : '');
                     text.dataset.words = words;
+                    if (key) {
+                        const list = key === 'bike' ? BIKES : WHEELS;
+                        pick.innerHTML = options(list, get(key) || (key === 'bike' ? DEFAULT_BIKE : DEFAULT_WHEELS));
+                    }
+                    pick.hidden = !key;
                 }
                 yes.textContent = translate('Yes').text;   // v0.94.0: the buttons in your language too
                 yesAll.textContent = translate('Yes to all').text;
@@ -786,29 +813,49 @@ export async function main() {
         if (segRec && (kind === 'line' || kind === 'abort')) segStopAt = Date.now() + SEGMENT_TAIL_S * 1000;
     };
     const segmentCards = new SegmentCards({cards: importedCards, segment: id => Common.rpc.getSegment(id), roadMap, planFor: cardPlan, onPass});
+    const sgRoutes = new Map();     // subgroup id -> its routeId (raceFor's getEventSubgroup): the race card's route at once
+    const gaCard = new GaCardWriter({getSetting: k => Common.rpc.getSetting(k), setSetting: (k, v) => Common.rpc.setSetting(k, v)});
     const raceCards = new RaceCards({fetchJSON,
                                      routeName: sauceRouteName((id, o) => Common.getRoute(id, o)),
                                      planFor: cardPlan,
                                      imported: importedCards,
                                      segments: segmentCards,
-                                     leads: () => ({leadS: Number(settings.callLeadS) || 0, turnLeadS: Number(settings.uturnHoldS) || 0})});
+                                     leads: () => ({leadS: Number(settings.callLeadS) || 0, turnLeadS: Number(settings.uturnHoldS) || 0}),
+                                     // your card's setups to the Garage Attendant's Race card buttons (ga-card.mjs)
+                                     eventRoute: sg => sgRoutes.get(sg) ?? null,
+                                     onCard: card => gaCard.use(card, card && Common.settingsStore.get(cardSetupsKey(card.id))).catch(e => console.warn('gaCard', e))});
+    // your setups for the card in use changed in the settings window: handed over again
+    Common.settingsStore.addEventListener('set', ev => {
+        const card = raceCards.card;
+        if (card && ev.data.key === cardSetupsKey(card.id)) gaCard.use(card, ev.data.value).catch(e => console.warn('gaCard', e));
+    });
     window.addEventListener('storage', ev => {
         if (ev.key === IMPORTED_CARDS_KEY) raceCards.refresh();
     });
     // Race or not, per event (eventSubgroupId): looked up once; no event = not a race (free ride)
     const eventTypes = new Map();   // subgroup id -> eventType | 'pending' | null (lookup failed)
     const noDraftSgs = new Map();   // subgroup id -> true when its rules say no drafting (a race of truth; v0.91.0)
+    const eventBikes = new Map();   // subgroup id -> the bike the event puts you on (ga-cda.mjs eventBikeOf), PLAN §44
     const raceFor = me => {
-        // practice race (the user, 2026-10-30: race skills need practice): every ride counts as a race
-        if (Common.settingsStore.get('practiceRace')) return true;
         const sg = me && me.state && me.state.eventSubgroupId;
-        if (!sg) return false;
+        // practice race (the user, 2026-10-30: race skills need practice): every ride counts as a race (an event's
+        // subgroup still looked up below: the race card's route comes from it)
+        const practice = !!Common.settingsStore.get('practiceRace');
+        if (!sg) return practice ? true : false;
         if (!eventTypes.has(sg)) {
             eventTypes.set(sg, 'pending');
             Promise.resolve().then(() => evRpc.getEventSubgroup(sg))
                 .then(x => {
                     noDraftSgs.set(sg, !!(x && Array.isArray(x.rulesSet) && x.rulesSet.includes('NO_DRAFTING')));
-                    return x && x.eventId != null ? evRpc.getEvent(x.eventId) : null;
+                    if (x && Number.isFinite(Number(x.routeId)) && x.routeId) sgRoutes.set(sg, Number(x.routeId));
+                    eventBikes.set(sg, eventBikeOf(x, null));
+                    return x && x.eventId != null ? evRpc.getEvent(x.eventId).then(e => {
+                        const b = eventBikeOf(x, e);
+                        eventBikes.set(sg, b);
+                        // the Garage Attendant's setups skip the kit in an event that forces a jersey (your own event only)
+                        if (me.self && sg > 0) Common.rpc.setSetting(DS_EVENT_KEY, dsEventOf(sg, b)).catch(err => console.warn('event for the Garage Attendant', err));
+                        return e;
+                    }) : null;
                 })
                 .then(e => eventTypes.set(sg, (e && e.eventType) || null))
                 .catch(e => {
@@ -816,6 +863,7 @@ export async function main() {
                     console.warn('event type', e);
                 });
         }
+        if (practice) return true;
         const t = eventTypes.get(sg);
         return t && t !== 'pending' ? RACE_EVENT_TYPES.has(t) : null;
     };
@@ -830,17 +878,38 @@ export async function main() {
     // buttons); a TT bike or no draft at all the engine sees itself
     const ttFor = me => {
         const sg = me && me.state && me.state.eventSubgroupId;
-        if (sg && (eventTypes.get(sg) === 'TIME_TRIAL' || noDraftSgs.get(sg) === true)) return true;
+        // a team time trial too (2026-12-25: with the TT bike setting needing no draft, a TTT's drafting took it out of TT mode)
+        if (sg && (eventTypes.get(sg) === 'TIME_TRIAL' || eventTypes.get(sg) === 'TEAM_TIME_TRIAL' || noDraftSgs.get(sg) === true)) return true;
         try {
             if (Common.settingsStore.get('intentButtons') && intent.modeSet === 'tt') return true;
         } catch { /* the intent rows not set up yet */ }
         return null;
     };
+    // aero socks: the Garage Attendant's read of the socks you wear (ga-socks.mjs), else the You tab's checkbox
+    let gaClothes = null;
+    Common.rpc.getSetting('gaClothes').then(v => { gaClothes = v; }).catch(() => {});
+    Common.subscribe('setting-change', ({key, value} = {}) => { if (key === 'gaClothes') gaClothes = value; }, {source: 'app'});
+    const aeroSocks = () => aeroSocksNow(gaClothes, settings.aeroSocks);
+    // your CdA per bike, kept by the Garage Attendant (ga-cda.mjs, PLAN §44): its live state (on your athlete data, every
+    // 5 s; older than GA_FRESH_MS = not running, so no bike), its bike list and what it keeps. The model uses the kept
+    // CdA of the bike you ride (withKept); the read is handed back to it (handCda, below)
+    const GA_FRESH_MS = 30000;
+    let gaLive = null, gaBikesNow = null, gaCdaNow = null;
+    // the bike the event puts you on wins over the Attendant's (a forced bike, or the Steel for a TT frame in a no-TT event:
+    // the garage still shows yours); a forced bike needs no Attendant at all
+    const gaCombo = () => {
+        const c = gaLive && Number(gaLive.ts) > Date.now() - GA_FRESH_MS ? comboOf(gaLive, gaBikesNow) : null;
+        const ev = mySg ? eventBikes.get(mySg) : null;
+        return eventCombo(c, ev, {ttFrame: c && c.type ? null : ['tt', 'espada'].includes(settings.bike)});
+    };
+    const keptModel = m => { const c = gaCombo(); return withKept(m, keptOf(gaCdaNow, c), c); };
     const engine = new MeterEngine({
         raceFor,
         ttFor,
-        modelFor: me => riderModel({athlete: me.athlete, bike: settings.bike, wheels: settings.wheels,
-                                    socks: settings.aeroSocks, myCda: settings.myCda}),
+        // the event's no-drafting rule alone: no draft there says nothing about your bike (meter-engine bikeUnknown)
+        noDraftFor: me => { const sg = me && me.state && me.state.eventSubgroupId; return sg ? noDraftSgs.get(sg) === true : null; },
+        modelFor: me => keptModel(riderModel({athlete: me.athlete, bike: settings.bike, wheels: settings.wheels,
+                                               socks: aeroSocks(), myCda: settings.myCda})),
         // Road surfaces from Zwift's map (dirt, wood, brick… roll slower than pavement)
         roadMap,
         // Your route ahead, from Sauce's route data (as its elevation window builds it): climbs seen alone, from the start
@@ -867,16 +936,79 @@ export async function main() {
     checkSetup();
     Common.settingsStore.addEventListener('set', checkSetup);
     // pen reminders (v0.92.0): said like the plan check, at once, the Reminders call type's own chime / voice
+    // the pen setup (pen-setup.mjs; the user, 2026-12-25): in the pen, with the Garage Attendant running, "pen setup: …"
+    // and Set up now until pressed; the press has the Attendant read your bike and run the card's start. Then the
+    // reminders ask only what couldn't be checked
+    const penSetup = new PenSetup();
+    const penBox = document.querySelector('#pen-setup');
+    let penState = null, penWorkNow = null, penSeenAt = null;
+    const gaFresh = () => !!(gaLive && Number(gaLive.ts) > Date.now() - GA_FRESH_MS);
+    const cardForGa = () => {
+        const card = raceCards.card;
+        return card ? gaCardOf(card, Common.settingsStore.get(cardSetupsKey(card.id))) : null;
+    };
+    const penAsksFor = (list, me) => {
+        if (!['done', 'late', 'none'].includes(penState)) return [];
+        const s = me.state, sg = s.eventSubgroupId || null;
+        const ev = sg ? eventBikes.get(sg) || null : null;
+        const checked = checkedBike(gaLive, sg);
+        const gb = checked && gaBikesNow && Array.isArray(gaBikesNow.bikes) ?
+            gaBikesNow.bikes.find(b => b && typeof b.name === 'string' && b.name.toLowerCase() === checked.bike.toLowerCase()) : null;
+        const last = gaLive && gaLive.last;
+        return penAsks(list, {hr: s.heartrate, card: raceCards.card ? raceCards.card.name : null, checked,
+                              wheelKnown: !!(gb && (gb.wheel || gb.wheels === 'Other')),
+                              kitOn: penState === 'done' && !!(penWorkNow && penWorkNow.kit) && !!last && !['refused', 'failed'].includes(last.result),
+                              jerseyForced: !!(ev && ev.jerseyHash)});
+    };
+    penBox.querySelector('.go').addEventListener('click', () => {
+        const ask = penSetup.press();
+        if (!ask) return;
+        Common.rpc.setSetting('gaAsk', ask).catch(e => console.warn('pen setup', e));
+        if (rec) rec.event(Date.now(), {penSetup: 'press', work: penWorkNow});
+        penBox.querySelector('.go').hidden = true;
+        penBox.querySelector('.text').textContent = translate('setting up…').text;
+    });
+    const penUpdate = me => {
+        if (!me || !me.self || !me.state) return;
+        const s = me.state, sg = s.eventSubgroupId || null;
+        const st = sg ? eventStart(sg) : null;
+        penWorkNow = penWork({gaFresh: gaFresh(), card: cardForGa(), ev: sg ? eventBikes.get(sg) || null : null});
+        const r = penSetup.update({sg, inPen: inPen(me), work: penWorkNow, startMs: Number.isFinite(st) ? st : null, now: Date.now(), ga: gaLive});
+        penState = r.state;
+        const show = r.state === 'ask' || r.state === 'running';
+        if (show) {
+            const words = r.state === 'ask' ? penText(penWorkNow) : 'setting up…';
+            const text = penBox.querySelector('.text');
+            if (text.dataset.words !== words) { text.textContent = translate(words).text; text.dataset.words = words; }
+            const go = penBox.querySelector('.go');
+            go.hidden = r.state !== 'ask';
+            go.textContent = translate('Set up now').text;
+            if (r.say) reminderSay('pen setup?', false);   // i18n p.setup-q
+        }
+        if (penBox.hidden === show) { penBox.hidden = !show; requestAnimationFrame(fitWindow); }
+        // the bike the Attendant read: the You tab's bike type follows it (a TT setting left on: the 12-25 race)
+        const c = checkedBike(gaLive, sg);
+        if (c && gaLive.checked.at !== penSeenAt) {
+            penSeenAt = gaLive.checked.at;
+            const t = bikeTypeOf(c.type, settings.bike);
+            if (rec) rec.event(Date.now(), {penChecked: {bike: c.bike, type: c.type, was: settings.bike, to: t}});
+            if (t && t !== settings.bike) { Common.settingsStore.set('bike', t); settings.bike = t; }
+            // no type (a halo): unknown until the start shows whether it drafts (meter-engine bikeFound)
+            engine.bikeUnknown = t ? null : {sg, bike: c.bike};
+        }
+    };
+    const reminderSay = (words, own) => {
+        const how = delivery.reminder;
+        if (!how || !(how.chime || how.voice)) return;
+        const tones = how.chime ? (CALL_TYPES.find(t => t.id === 'reminder') || {}).tones : null;
+        const v = own ? {text: words, lang: undefined} : spoken(translate(words, {spoken: true}).text, {translated: translate(words).translated});
+        if (how.voice) speaker.utter(v.text, {chime: !!tones, tones: tones || undefined, lang: v.lang});
+        else speaker.ding(tones);
+        speechGuard.lastAt = Date.now();
+    };
     const reminderCheck = reminderChecker({refit: () => requestAnimationFrame(fitWindow), cardName: () => (raceCards.card ? raceCards.card.name : null),
-        say: (words, own) => {
-            const how = delivery.reminder;
-            if (!how || !(how.chime || how.voice)) return;
-            const tones = how.chime ? (CALL_TYPES.find(t => t.id === 'reminder') || {}).tones : null;
-            const v = own ? {text: words, lang: undefined} : spoken(translate(words, {spoken: true}).text, {translated: translate(words).translated});
-            if (how.voice) speaker.utter(v.text, {chime: !!tones, tones: tones || undefined, lang: v.lang});
-            else speaker.ding(tones);
-            speechGuard.lastAt = Date.now();
-        }});
+        onPick: (key, id) => { settings[key] = id; }, asksFor: penAsksFor,
+        say: reminderSay});
     // you promised this race to caffecter.com (PLAN §24): Keep my races on, and linked, so it will go
     const promised = () => !!Common.settingsStore.get('sendRaces') && !!readLink();
     // Calls (calls.mjs): each type delivered as its settings say (text / chime / voice).
@@ -944,6 +1076,10 @@ export async function main() {
             try { localStorage.setItem(GRID_SEEN_KEY, '1'); } catch (e) { /* this session only */ }
         });
     }
+    let publishing = false, publishWarned = false;   // the data object through Sauce: one request at a time
+    addEventListener('pagehide', () => {   // closed: Sauce would keep the last object (a display also goes by its ts)
+        try { Common.rpc.updateAthleteData('self', {[DS_ATHLETE_KEY]: null}); } catch (e) { /* Sauce gone */ }
+    });
     const outcomes = new OutcomeWatch();   // did the call work? (outcome.mjs)
     let outcome = null;                    // {result, word, until}: colored on the line
     const wordsHold = new Map();   // All words: a word stays WORDS_HOLD_S after it goes (grid-fields.mjs allWords)
@@ -976,6 +1112,11 @@ export async function main() {
         if (evInfo.done) return evInfo.value && Number.isFinite(evInfo.value.startMs) ? evInfo.value.startMs : null;
         return Date.now() - evInfo.at < 10_000 ? 'pending' : null;
     };
+    // the event's bike in its record: only what it sets
+    const eventBikeFields = v => {
+        const b = v && v.bike;
+        return b ? {...(b.bikeHash ? {bikeHash: b.bikeHash} : {}), ...(b.jerseyHash ? {jerseyHash: b.jerseyHash} : {}), ...(b.noTT ? {noTT: true} : {})} : {};
+    };
     const noteEvent = sg => {
         if (!sg || evInfo.sg === sg) return;
         const info = {sg, at: Date.now(), done: false, value: null};
@@ -988,7 +1129,8 @@ export async function main() {
                     // how the event ends, for the report (caffecter): a timed group ride has no finish line (2026-12-05:
                     // Vikings Valhalla, 60 minutes, ends where you are; the report put a "finish" at the route's end)
                     durationS: x && x.durationInSeconds > 0 ? x.durationInSeconds : null,
-                    distanceM: x && x.distanceInMeters > 0 ? x.distanceInMeters : null};
+                    distanceM: x && x.distanceInMeters > 0 ? x.distanceInMeters : null,
+                    bike: eventBikeOf(x, e)};   // what the event puts you on (bikeHash, jerseyHash, no TT bikes): PLAN §44
         }).catch(e => {
             console.warn('event for the title', e);
             return null;
@@ -998,7 +1140,27 @@ export async function main() {
             return v;
         });
     };
-    let rec = null, cp = null, flushTimer = null, saving = false;   // the recording (below), used by the OBS link too
+    let lastCda = null, cdaRecAt = 0;   // your CdA read as last published, and when the recording last got it
+    let cdaUsedSource = null;           // the CdA source the recording last noted
+    const cdaHand = new CdaHand();
+    for (const [k, set] of [['gaBikes', v => { gaBikesNow = v; }], [GA_CDA_KEY, v => { gaCdaNow = v; }]]) {
+        Common.rpc.getSetting(k).then(set).catch(() => {});
+    }
+    Common.subscribe('setting-change', ({key, value} = {}) => {
+        if (key === 'gaBikes') gaBikesNow = value;
+        if (key === GA_CDA_KEY) gaCdaNow = value;
+    }, {source: 'app'});
+    // a read handed over: the Attendant keeps it (Sauce setting dsCda), the recording notes it
+    const handCda = (force = false) => {
+        if (!lastCda || !lastCda.read || !lastCda.read.bare) return;
+        const h = cdaHand.offer({read: lastCda.read.bare, combo: gaCombo(), gaCda: gaCdaNow, force});
+        if (!h) return;
+        Common.rpc.setSetting(DS_CDA_KEY, {v: 1, ts: Date.now(), key: h.key, entry: h.entry}).catch(e => console.warn('CdA to the Garage Attendant', e));
+        if (rec) rec.event(Date.now(), {cdaHand: h});
+    };
+    // a swap: the read so far goes to the bike it was read on, then everything starts over
+    const cdaSwapped = () => { handCda(true); cdaHand.reset(); engine.cdaSwap(); lastCda = null; };
+    let rec = null, cp = null, flushTimer = null, saving = false, recName = null;   // the recording (below), used by the OBS link too
     let sendRide = null;   // this recording's key in the send queue (ride-sender.mjs), when it's to be kept on caffecter.com
     let recPromised = false;   // this recording holds a promised race (its event record says keep: true)
     // finished files: saved (Sauce's save window) only outside an event, never from the pen to the finish (save-queue.mjs)
@@ -1260,6 +1422,18 @@ export async function main() {
         if (/couldn't|unlinked|not linked/.test(st.text)) keepNote.show(`Not sent to caffecter.com: ${st.text}. Your recording is in Downloads: upload it on caffecter.com's report page with "Keep this ride" ticked.`);
     }});
     sender.recover().catch(e => console.warn('send queue', e));
+    // your garage to caffecter.com (garage-send.mjs, PLAN §44): after each Garage Attendant setting change, once quiet
+    let zwiftLevel = null;
+    Common.subscribe('athlete/self', ad => { const l = ad && ad.athlete && ad.athlete.level; if (Number.isInteger(l)) zwiftLevel = l; });
+    const garage = new GarageSender({getSetting: k => Common.rpc.getSetting(k), level: () => zwiftLevel,
+                                     enabled: () => !!Common.settingsStore.get('sendGarage') && !!readLink()});
+    garage.start();
+    Common.subscribe('setting-change', ({key} = {}) => { if (GARAGE_KEYS.includes(key)) garage.changed(); }, {source: 'app'});   // Sauce's app emitter: without it, never heard
+    Common.settingsStore.addEventListener('set', ev => {
+        if (ev.data.key !== 'sendGarage') return;
+        if (ev.data.value) garage.changed(5);
+        else garage.optOut().catch(e => console.warn('garage', e));
+    });
     // the recording's own store, with every piece it stores also queued to send (only for a recording that's to go)
     const storeFor = ride => (!ride ? store : {
         putRide: r => store.putRide(r),
@@ -1523,7 +1697,7 @@ export async function main() {
     // v0.98.0: after a swap the DS tells road from TT by your riding (bike-kind.mjs): the bike you left, the one you went
     // to (when Swap to is set) and, when neither is the other kind, that kind's bike (the one you last rode of it, else
     // the default); the pick sets the bike setting, the bike it replaces becomes Swap to (so the next swap goes back)
-    const kindCda = (me, bike) => riderModel({athlete: me.athlete, bike, wheels: settings.wheels, socks: settings.aeroSocks}).cda;
+    const kindCda = (me, bike) => riderModel({athlete: me.athlete, bike, wheels: settings.wheels, socks: aeroSocks()}).cda;
     const startKindWatch = (me, from, to) => {
         if (Number(settings.myCda) > 0) return false;   // your own CdA: the bike doesn't change the numbers
         const ids = [from, ...(to ? [to] : [])];
@@ -1569,7 +1743,7 @@ export async function main() {
         if (rec) return;
         cpWarned = false;
         const pen = penTest.active();   // a pen test's recording: named and marked as one, never sent
-        rec = new CaptureRecorder({meta: {app: 'director-sportif', version: DS_VERSION, routeId, routeName, rehearsal: rehearsing || undefined,
+        const into = rec = new CaptureRecorder({meta: {app: 'director-sportif', version: DS_VERSION, routeId, routeName, rehearsal: rehearsing || undefined,
                                           penTest: pen || undefined,
                                           // what the numbers guessed (setup-check.mjs): a report reads calls made on them knowing it
                                           guesses: guessesOf(Common.settingsStore.get(), {zwiftFtpW: zwiftFtpKnown(), bikeIds: BIKE_IDS}), ...meta}});
@@ -1581,9 +1755,13 @@ export async function main() {
         recEventAt = null;
         recSendMarked = false;
         recPromised = false;
+        cdaUsedSource = null;   // each recording notes the CdA it starts on
+        recName = `ds-${rehearsing ? 'rehearsal' : pen ? 'pentest' : 'capture'}-${stamp(rec.startedAt)}`;
         // kept on caffecter.com: the setting on and this copy linked; sent once it's been in an event (markSend below)
-        sendRide = !rehearsing && !pen && Common.settingsStore.get('sendRaces') ? await sender.newRide().catch(() => null) : null;
-        cp = new Checkpoint(storeFor(sendRide), {name: `ds-${rehearsing ? 'rehearsal' : pen ? 'pentest' : 'capture'}-${stamp(rec.startedAt)}`, rec, release: true});
+        const ride = !rehearsing && !pen && Common.settingsStore.get('sendRaces') ? await sender.newRide().catch(() => null) : null;
+        if (rec !== into) return;   // stopped while the send queue answered: stopRec saved it from memory
+        sendRide = ride;
+        cp = new Checkpoint(storeFor(sendRide), {name: recName, rec, release: true});
         // v0.79.1 (2026-12-05: a 90-minute capture, Sauce exited mid-record, nothing to recover): a store that fails is
         // said on screen, not only in the console; the recording goes on in memory, so Stop still saves it
         await cp.begin().catch(e => cpFailed(e));
@@ -1615,11 +1793,13 @@ export async function main() {
             if (res && rec === into) into.event(Date.now(), res);
         }
         if (rec !== into) return;
+        { const note = lastCda && cdaRecordOf(lastCda.read, {bike: lastCda.bike, wheels: lastCda.wheels, why: 'stop'}); if (note) into.event(Date.now(), note); }
+        handCda(true);   // the ride's read to the Garage Attendant (rec still open: noted in it too)
         obsSg = obsEndAt = null;
         if (obsStarted.get() && obs && obs.connected) {
             obs.stopRecord().then(() => obsStarted.set(false)).catch(e => console.warn('OBS stop', e));
         }
-        const c = cp, ride = sendRide, wasPromised = recPromised;
+        const c = cp, ride = sendRide, wasPromised = recPromised, name = recName, endedAt = Date.now();
         clearInterval(flushTimer);
         rec = null;
         cp = null;
@@ -1628,13 +1808,23 @@ export async function main() {
         saving = true;
         showRec();
         try {
-            await c.flush();
-            saves.add({name: `${c.name}.ndjson.gz`, blob: () => c.blob(), done: () => c.keepAsSaved()});   // kept 7 days (checkpoint.mjs)
+            if (!c) {
+                // v0.103.1: stopped before its store existed (startRec waits for the send queue first): every line is
+                // still in memory, so it's saved from there (before, the catch below lost the whole recording)
+                const text = [into._metaLine(), ...into._lines].join('\n') + '\n';
+                saves.add({name: `${name}.ndjson.gz`, blob: async () => new Blob([await gzip(text)], {type: 'application/gzip'}),
+                           done: async () => {}});
+            } else {
+                await c.flush();
+                // a little run with no event: no save window, kept 7 days (Recent recordings, Record tab)
+                if (quietSave({startedAt: into.startedAt, endedAt, event: !!sg})) await c.keepAsSaved();
+                else saves.add({name: `${c.name}.ndjson.gz`, blob: () => c.blob(), done: () => c.keepAsSaved()});   // kept 7 days (checkpoint.mjs)
+            }
         } catch (e) {
             console.error('capture save failed: kept for next time', e);   // left in the store: saved on the next open
         }
         // to caffecter.com: the pieces stored are the whole ride (never in an event: dropped from the queue)
-        if (ride) sender.finish(ride, c.seq).catch(e => console.warn('send queue', e));
+        if (ride && c) sender.finish(ride, c.seq).catch(e => console.warn('send queue', e));
         // promised (the title card said so) but not on its way (linked or switched on after Record): say what to do
         else if (wasPromised) keepNote.show(`You promised this race to caffecter.com, but it isn't being sent (Keep my races or the link came after you pressed Record). Upload ${c.name}.ndjson.gz on caffecter.com's report page with "Keep this ride" ticked.`);
         saving = false;
@@ -1701,6 +1891,11 @@ export async function main() {
     // a recording left by a crash or a closed window: saved now (no keyboard mid-ride: no question asked)
     purgeSaved(store).catch(e => console.warn('capture purge', e)).then(() => leftovers(store)).then(async list => {
         for (const r of list) {
+            // v0.103.1: a little run (under QUIET_SAVE_S) opens no save window: kept 7 days, Recent recordings has it
+            if (quietSave({startedAt: r.startedAt, endedAt: r.updatedAt})) {
+                await markSaved(store, r.id).catch(e => console.warn('capture keep', e));
+                continue;
+            }
             saves.add({name: `${r.name}-recovered.ndjson.gz`, blob: () => recoveredBlob(store, r.id), done: () => markSaved(store, r.id)});
         }
         saveNow();
@@ -1765,6 +1960,33 @@ export async function main() {
             if (rec) rec.event(Date.now(), {bendCall: engine.bendNote});
             engine.bendNote = null;
         }
+        // the TT bike setting while you draft: not a TT (meter-engine TT_DRAFT_*), noted once in the recording
+        if (engine.ttDraftNote) { if (rec) rec.event(Date.now(), {ttSettingDrafting: engine.ttDraftNote}); engine.ttDraftNote = null; }
+        // a pen-read bike of no type, told at the start: drafts = road (aero / gravel kept), no draft = TT
+        if (engine.bikeFound) {
+            const f = engine.bikeFound; engine.bikeFound = null;
+            const to = f.bike === 'tt' ? 'tt' : (settings.bike === 'tt' ? 'road' : settings.bike);
+            if (rec) rec.event(Date.now(), {bikeFound: {...f, to}});
+            if (to !== settings.bike) { Common.settingsStore.set('bike', to); settings.bike = to; }
+        }
+        // your CdA read (cda-read.mjs, PLAN §44): the bikes just left, and every CDA_REC_S while recording
+        for (const note of engine.cdaNotes.splice(0)) if (rec) rec.event(Date.now(), note);
+        if (i >= 0 && list[i].ga && typeof list[i].ga === 'object') gaLive = list[i].ga;
+        // the Attendant rides another bike than the one this read began on (a swap in Zwift's garage the DS didn't see)
+        { const c = gaCombo(); if (c && cdaHand.combo && c.bike !== cdaHand.combo.bike) cdaSwapped(); }   // the bike: a wheel first seen isn't a swap
+        if (r && r.ds && r.ds.cdaRead) {
+            lastCda = {read: r.ds.cdaRead, bike: settings.bike, wheels: settings.wheels};
+            handCda();
+        }
+        // which CdA the numbers ran on (kept / yours / the bike type's), each change and at each recording's start
+        if (r && r.ds && rec && r.ds.cdaSource !== cdaUsedSource && Number.isFinite(r.ds.cda)) {
+            cdaUsedSource = r.ds.cdaSource;
+            rec.event(Date.now(), {cdaUsed: {source: r.ds.cdaSource, cda: Math.round(r.ds.cda * 1e4) / 1e4, state: r.ds.cdaState}});
+            if (rec && Date.now() - cdaRecAt >= CDA_REC_S * 1000) {
+                cdaRecAt = Date.now();
+                rec.event(cdaRecAt, cdaRecordOf(lastCda.read, {bike: lastCda.bike, wheels: lastCda.wheels}));
+            }
+        }
         if (!r) {
             return;
         }
@@ -1790,6 +2012,7 @@ export async function main() {
         }
         // the pen reminders' bike question covers the bike check (v0.92.0): one question, not two
         if (!Common.settingsStore.get('reminderBike')) bikeCheck.update(r.me);
+        penUpdate(r.me);
         reminderCheck.update(r.me);
         hrCheck.update(r.me, r.ds && r.ds.teamHr);
         const sgNow = r.me && r.me.state && r.me.state.eventSubgroupId;
@@ -1815,14 +2038,24 @@ export async function main() {
             if (deck) {
                 Promise.resolve().then(() => Common.rpc.updateAthleteData('self', {[DECK_SWAP_KEY]: 0}))
                     .catch(e => console.warn('deck swap clear', e));
-                if (!deck.stale) {
+                // v0.103.1: moving in an event Zwift won't swap (its garage greys the frame out), so an unconfirmed signal
+                // then trades nothing; only recorded (2026-12-20 race, 33 km/h: the DS traded a bike Zwift never changed)
+                const trusted = deckTrades({confirmed: deck.confirmed, inEvent: !!r.me.state.eventSubgroupId, speedKmh: r.me.state.speed});
+                if (!deck.stale && !trusted) {
+                    if (!deckSwapSeen) { deckSwapSeen = true; checkSetup(); }
+                    if (rec) rec.event(Date.now(), {swap: 'deck', slot: deck.slot, refused: 'moving-in-event',
+                                                    speedKmh: r.me.state.speed, power: r.me.state.power});
+                }
+                if (!deck.stale && trusted) {
                     const from = Common.settingsStore.get('bike') || DEFAULT_BIKE;
                     const traded = tradeBike();
                     engine.draftlessWatch.reset();
+                    cdaSwapped();   // a swap in Zwift: the CdA read starts over, whatever the settings say
                     const kindWatch = startKindWatch(r.me, from, traded ? traded.to : null);
                     if (!deckSwapSeen) { deckSwapSeen = true; checkSetup(); }
                     if (swapCoach.active) deckTradedN = swapCoach.n;
                     if (rec) rec.event(Date.now(), {swap: 'deck', slot: deck.slot, n: swapCoach.active ? swapCoach.n : null,
+                                                    ...(deck.confirmed ? {confirmed: true} : {}),
                                                     speedKmh: r.me.state.speed, power: r.me.state.power,
                                                     ...(traded ? {bike: traded.from, to: traded.to} : {noSwapBike: true}), kindWatch});
                 }
@@ -1831,7 +2064,7 @@ export async function main() {
             if (sw.step) {
                 const fromBike = Common.settingsStore.get('bike') || DEFAULT_BIKE;
                 const traded = sw.trade && sw.n !== deckTradedN ? tradeBike() : null;
-                if (sw.trade && sw.n !== deckTradedN) startKindWatch(r.me, fromBike, traded ? traded.to : null);
+                if (sw.trade && sw.n !== deckTradedN) { startKindWatch(r.me, fromBike, traded ? traded.to : null); cdaSwapped(); }
                 if (rec) rec.event(Date.now(), {swap: sw.step, n: sw.n, speedKmh: r.me.state.speed, power: r.me.state.power,
                                                 ...(sw.early ? {early: true} : {}), ...(sw.predicted ? {predicted: true, toStopS: +sw.toStopS.toFixed(2)} : {}), ...(traded ? {bike: traded.from, to: traded.to} : {})});
                 const how = delivery.swap;
@@ -1891,6 +2124,7 @@ export async function main() {
                                                               ...(v && v.durationS ? {durationS: v.durationS} : {}),
                                                               ...(v && v.distanceM ? {distanceM: v.distanceM} : {}),
                                                               ...(v && v.laps ? {laps: v.laps} : {}),
+                                                              ...eventBikeFields(v),
                                                               ...(v && v.sauceOff ? {sauceOff: v.sauceOff} : {})});
                 });
             }
@@ -1935,7 +2169,8 @@ export async function main() {
                                                               type: (v && v.eventType) || null, ...(keep ? {keep: true} : {}),
                                                               ...(v && v.durationS ? {durationS: v.durationS} : {}),
                                                               ...(v && v.distanceM ? {distanceM: v.distanceM} : {}),
-                                                              ...(v && v.laps ? {laps: v.laps} : {})});
+                                                              ...(v && v.laps ? {laps: v.laps} : {}),
+                                                              ...eventBikeFields(v)});
                 });
             }
         }
@@ -1945,6 +2180,13 @@ export async function main() {
             try {
                 channel.postMessage({type: 'tick', data});
             } catch (e) { /* a closed channel: the calls still work */ }
+        }
+        // and through Sauce, for a Grid in another browser (a phone on Sauce's web server): ds-data.mjs DS_ATHLETE_KEY
+        if (!publishing) {
+            publishing = true;
+            Promise.resolve().then(() => Common.rpc.updateAthleteData('self', {[DS_ATHLETE_KEY]: data}))
+                .catch(e => { if (!publishWarned) { publishWarned = true; console.warn('data through Sauce', e); } })
+                .finally(() => { publishing = false; });
         }
         // the status panel
         const s = r.me.state;
@@ -2024,6 +2266,65 @@ export async function main() {
  * a scored segment, use / keep your power-up at an arch that gives one, a note for anything). Saved per card; the
  * meter window uses the card for the route you're racing by itself.
  */
+/*
+ * The Race card tab's setups (ga-card.mjs): the card's bikes, wheels and kit (or yours, kept per card on this computer),
+ * changed from your Garage Attendant garage (its Sauce settings); "Use the card's" drops yours.
+ */
+async function showCardSetups(card) {
+    const box = document.querySelector('#race-card .card-setups');
+    if (!box) return;
+    const key = cardSetupsKey(card.id);
+    let choices = {bikes: [], wheels: {}, setups: []};
+    try {
+        const [gaBikes, gaHidden, gaWheels, gaSetups] = await Promise.all(['gaBikes', 'gaHidden', 'gaWheels', 'gaSetups'].map(k => Common.rpc.getSetting(k)));
+        choices = garageChoices({gaBikes, gaHidden, gaWheels, gaSetups});
+    } catch (e) { /* no Garage Attendant: the card's, shown only */ }
+    const mine = () => Common.settingsStore.get(key) || null;
+    const editor = box.querySelector('.card-setup-edit');
+    const lines = box.querySelector('.card-setup-lines');
+    const note = box.querySelector('.card-setup-note');
+    const opt = (v, label, sel) => `<option value="${Common.sanitizeAttr(v)}"${v === sel ? ' selected' : ''}>${Common.sanitize(label)}</option>`;
+    const draw = () => {
+        const s = setupsOf(card, mine()) || {bikes: [], kit: null};
+        const bikes = Array.isArray(s.bikes) ? s.bikes : [];
+        box.hidden = !bikes.length && !choices.bikes.length;
+        lines.replaceChildren(...setupLines(card, mine()).map(t => Object.assign(document.createElement('li'), {textContent: t})));
+        note.textContent = mine() ? 'Yours (changed here, kept on this computer).' : (card.setups ? "The card's." : 'None on this card: add yours.');
+        box.querySelector('.card-setup-reset').hidden = !mine() || !card.setups;
+        if (!choices.bikes.length) { editor.hidden = true; return; }
+        editor.hidden = false;
+        const rows = [];
+        for (let i = 0; i < 3; i++) {
+            const b = bikes[i] || {};
+            const list = choices.bikes.filter(x => !x.hidden || x.name === b.bike);
+            const kind = (choices.bikes.find(x => x.name === b.bike) || {}).kind;
+            const wheels = (kind && choices.wheels[kind]) || [];
+            const fixed = b.bike && !wheels.length;   // a halo (Other), or a list not learned: its wheels as they are
+            rows.push(`<label>Card bike ${i + 1}<select data-i="${i}" data-k="bike"${i && !bikes[i - 1] ? ' disabled' : ''}>` +
+                opt('', i ? 'no swap' : 'none', b.bike || '') + list.map(x => opt(x.name, x.name + (x.hidden ? ' (hidden)' : ''), b.bike)).join('') + '</select></label>' +
+                `<label>wheels<select data-i="${i}" data-k="wheel"${!b.bike || fixed ? ' disabled' : ''}>` +
+                opt('', fixed ? 'its own / as they are' : 'as they are', b.wheel || '') + wheels.map(w => opt(w, w, b.wheel)).join('') + '</select></label>');
+        }
+        rows.push(`<label>Card kit<select data-k="kit">${opt('', 'none (keep what you wear)', s.kit && s.kit.setup || '')}` +
+            choices.setups.map(n => opt(n, n, s.kit && s.kit.setup)).join('') + '</select></label>');
+        editor.innerHTML = rows.map(r => `<div class="card-setup-row">${r}</div>`).join('');
+    };
+    editor.onchange = ev => {
+        const s = setupsOf(card, mine()) || {bikes: [], kit: null};
+        const bikes = (Array.isArray(s.bikes) ? s.bikes : []).map(b => ({...b}));
+        const t = ev.target, i = Number(t.dataset.i);
+        if (t.dataset.k === 'bike') {
+            if (t.value) bikes[i] = {bike: t.value, wheel: null};
+            else bikes.length = Math.min(bikes.length, i);   // none: this one and the ones after it go
+        } else if (t.dataset.k === 'wheel' && bikes[i]) bikes[i].wheel = t.value || null;
+        const kit = t.dataset.k === 'kit' ? (t.value ? {setup: t.value} : null) : s.kit || null;
+        Common.settingsStore.set(key, {bikes: bikes.filter(Boolean).slice(0, 3), kit});
+        draw();
+    };
+    box.querySelector('.card-setup-reset').onclick = () => { Common.settingsStore.set(key, null); draw(); };
+    draw();
+}
+
 async function initRaceCardEditor() {
     const sel = document.querySelector('#race-card select.card');
     const list = document.querySelector('#race-card .card-items');
@@ -2082,6 +2383,8 @@ async function initRaceCardEditor() {
         const entry = entries.find(c => c.id === sel.value);
         list.replaceChildren();
         if (removeBtn) removeBtn.hidden = !(entry && entry.imported);
+        const box = document.querySelector('#race-card .card-setups');
+        if (box) box.hidden = true;
         if (!entry) {
             info.textContent = 'No race cards yet: import one.';
             return;
@@ -2095,6 +2398,8 @@ async function initRaceCardEditor() {
         }
         const plan = Common.settingsStore.get(cardPlanKey(card.id)) || {};
         const save = () => Common.settingsStore.set(cardPlanKey(card.id), plan);
+        // the card's setups (card 1.4, ga-card.mjs), yours to change: what the Garage Attendant's Race card buttons put on
+        await showCardSetups(card);
         info.textContent = `${card.format ? `${card.format} race · ` : ''}${card.route || ''}${card.distanceKm ? ` · ${card.distanceKm} km` : ''}` +
             '. It speaks only on its own route, in an event. Your plan is saved on this computer.';
         for (const it of card.items) {
@@ -2145,6 +2450,52 @@ function renderDeliveryGrid() {
  * code shown only then). Says which voice Windows has for it, or how to add one, speaks a sample, and shows the review
  * list for any language but English. Words not translated stay English, said by an English voice.
  */
+/*
+ * Recent recordings (v0.103.1): the recordings this computer keeps 7 days after their save (engine/checkpoint.mjs
+ * keepAsSaved), newest first, each with Save again. A page can't know whether a download landed: 2026-12-20 a race's
+ * save never reached Downloads while the store still had every line. The list reads the store the DS window writes
+ * (same origin); Refresh and the tab's own redraw every 15 s while shown.
+ */
+function initRecentList() {
+    const box = document.querySelector('.recent-list');
+    if (!box) return;
+    const status = document.querySelector('.recent-status');
+    const store = idbStore(CAPTURE_STORE);
+    const when = at => new Date(at).toLocaleString(undefined, {weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+    const render = async () => {
+        const items = recentList(await store.rides());
+        box.replaceChildren();
+        if (!items.length) {
+            const e = document.createElement('div');
+            e.className = 'hint';
+            e.textContent = 'No recordings kept yet.';
+            box.append(e);
+        }
+        for (const x of items) {
+            const row = document.createElement('div');
+            row.className = 'recent-row';
+            const text = document.createElement('span');
+            text.textContent = `${when(x.startedAt)}${x.minutes != null ? ` · ${x.minutes} min` : ''} · ${x.name}`;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = 'Save again';
+            btn.addEventListener('click', async () => {
+                try {
+                    download(await recoveredBlob(store, x.id), `${x.name}.ndjson.gz`);
+                    status.textContent = `${x.name}.ndjson.gz: choose where in the save window (Downloads)`;
+                } catch (e) {
+                    status.textContent = `Couldn't read ${x.name}: ${e.message || e}`;
+                }
+            });
+            row.append(text, btn);
+            box.append(row);
+        }
+    };
+    const redraw = () => render().catch(e => { status.textContent = `Couldn't read the recordings: ${e.message || e}`; });
+    document.querySelector('.recent-refresh')?.addEventListener('click', redraw);
+    setInterval(() => { if (box.offsetParent) redraw(); }, 15_000);
+    redraw();
+}
 /*
  * Your marks (v0.84.0, PLAN §41 step 2; mark-store.mjs): the marks waiting for a note, newest first. A note is kept as
  * you type (no Save needed); Save file downloads the mark with the note in it and takes it off the list; Discard (a
@@ -2558,6 +2909,7 @@ export async function settingsMain() {
     Common.settingsStore.addEventListener('set', showMissing);
     initExperimental();
     initMarkList();
+    initRecentList();
     showExperimental();
     // opened from "N waiting" (?marks): straight to Your marks, with what to do there (the user, 2026-12-07: "I had no
     // clue what was wanted of me"); waits for Sauce to show the Record tab (hidden, it can't scroll)
@@ -2617,6 +2969,7 @@ export async function settingsMain() {
         if (ev.key === OBS_STATUS_KEY) showObsStatus();
         if (ev.key === LINK_KEY) showLink();
         if (ev.key === SEND_STATUS_KEY) showSend();
+        if (ev.key === GARAGE_STATUS_KEY) showGarage();
     });
     const showLink = initCaffecterLink();
     // what the Director Sportif window's send queue last said (ride-sender.mjs)
@@ -2628,6 +2981,25 @@ export async function settingsMain() {
         el.textContent = st && st.text ? st.text[0].toUpperCase() + st.text.slice(1) : '';
     };
     showSend();
+    // what the Director Sportif window last said about your garage (garage-send.mjs)
+    // aero socks: what the Garage Attendant reads you wear decides, when it has read them (ga-socks.mjs)
+    const socksNote = document.querySelector('.ga-socks');
+    const showSocks = v => {
+        if (!socksNote) return;
+        const on = aeroSocksOf(v);
+        socksNote.hidden = on == null;
+        if (on != null) socksNote.textContent = `the Garage Attendant says ${on ? 'on' : 'off'} (${v.wearing.SOCKS || 'no socks'}); used instead of this box`;
+    };
+    Common.rpc.getSetting('gaClothes').then(showSocks).catch(() => {});
+    Common.subscribe('setting-change', ({key, value} = {}) => { if (key === 'gaClothes') showSocks(value); }, {source: 'app'});
+    const showGarage = () => {
+        const el = document.querySelector('.garage-status');
+        if (!el) return;
+        let st = null;
+        try { st = JSON.parse(localStorage.getItem(GARAGE_STATUS_KEY) || 'null'); } catch (e) { /* none */ }
+        el.textContent = st && st.text ? st.text : '';
+    };
+    showGarage();
 }
 
 /*

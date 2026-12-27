@@ -4,14 +4,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The Grid (docs/DS-DISPLAY.md step 3): a display and nothing else. It reads the data object the Director Sportif
- * window publishes on BroadcastChannel(CHANNEL) (ds-data.mjs, docs/DS-DATA.md) and shows the slots the rider set:
- * name, number, unit, word, colored by the slot's thresholds or the meter's own level. It computes no meter and asks
- * Sauce for no data: from Sauce only the basics every mod uses (title bar, settings store, the common look).
+ * window publishes on BroadcastChannel(CHANNEL) (ds-data.mjs, docs/DS-DATA.md), or through Sauce when that is silent (a
+ * phone on Sauce's web server, v0.103.0: ds-data.mjs DS_ATHLETE_KEY on 'athlete/self'), and shows the slots the rider set:
+ * name, number, unit, word, colored by the slot's thresholds or the meter's own level. It computes no meter; from
+ * Sauce only the basics every mod uses (title bar, settings store, the common look) and that copy of the object.
  * Without the Director Sportif window there is no data: it says so.
  */
 
 import * as Common from '/pages/src/common.mjs';
-import {CHANNEL, DATA_VERSION} from './ds-data.mjs';
+import {CHANNEL, DATA_VERSION, SauceFeed} from './ds-data.mjs';
 import {gridGroups, slotView, GRID_DEFAULT_TILES, GRID_TITLE, gridTitle} from './grid-fields.mjs';
 import {MAX_COLUMNS, cleanTiles, fieldCatalog, fitKey, layout} from './tiles.mjs';
 import {setStyles, windowFitter, tileEl, initTileEditor} from './window-ui.mjs';
@@ -142,26 +143,37 @@ export async function main() {
     status.hidden = false;
     requestAnimationFrame(() => fitWindow());
 
-    let lastTick = 0;
-    let channel = null;
-    try {
-        channel = new BroadcastChannel(CHANNEL);
-    } catch (e) {
-        status.textContent = 'this Sauce can\'t pass data between windows';
-        return;
-    }
-    channel.addEventListener('message', ev => {
-        const m = ev.data;
-        if (!m || m.type !== 'tick' || !m.data || m.data.v !== DATA_VERSION) return;
-        latest = m.data;
+    let lastTick = 0, lastChannel = 0;
+    const show = data => {
+        latest = data;
         lastTick = Date.now();
         if (!status.hidden) {
             status.hidden = true;
             requestAnimationFrame(() => fitWindow({done: true}));
         }
         render(latest);
+    };
+    // the DS window in this browser (Sauce on the PC): instant
+    let channel = null;
+    try {
+        channel = new BroadcastChannel(CHANNEL);
+    } catch (e) { /* none: Sauce's copy below */ }
+    if (channel) {
+        channel.addEventListener('message', ev => {
+            const m = ev.data;
+            if (!m || m.type !== 'tick' || !m.data || m.data.v !== DATA_VERSION) return;
+            lastChannel = Date.now();
+            show(m.data);
+        });
+        channel.postMessage({type: 'hello'});
+    }
+    // through Sauce (v0.103.0): a Grid in another browser (a phone on Sauce's web server) hears no channel; the DS also
+    // puts the object on your athlete data (ds-data.mjs DS_ATHLETE_KEY). Used only while the channel is silent.
+    const sauceFeed = new SauceFeed();
+    Common.subscribe('athlete/self', ad => {
+        const d = sauceFeed.update(ad);
+        if (d && Date.now() - lastChannel > STALE_MS) show(d);
     });
-    channel.postMessage({type: 'hello'});
     // no tick for a while: the Director Sportif window is closed (or its rider gone): blank, and say so
     setInterval(() => {
         if (status.hidden && Date.now() - lastTick > STALE_MS) {

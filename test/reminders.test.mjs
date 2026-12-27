@@ -82,3 +82,12 @@ test('the pen calls from your settings: start at your seconds (0 = off), ramp up
     assert.equal(x.word, RAMP_WORD, 'opened late: only the latest due, not both one after another');
     assert.equal(w.update({now: start - 2000, sg: 9, inPen: true, startMs: start, calls: penCalls({startS: 30})}).word, RAMP_WORD);
 });
+
+test('the bike and wheels reminders carry their setting to pick from; the others none', async () => {
+    const {PICK_SETTING, PICK_WORDS} = await import('../pages/src/reminders.mjs');
+    const {PHRASES} = await import('../pages/src/i18n.mjs');
+    assert.equal(PICK_SETTING.bike, 'bike');
+    assert.equal(PICK_SETTING.wheels, 'wheels');
+    for (const id of ['card', 'hr', 'jersey', 'own-0']) assert.equal(PICK_SETTING[id], undefined, id);
+    assert.ok(PHRASES.some(p => p.en === PICK_WORDS || p.text === PICK_WORDS || Object.values(p).includes(PICK_WORDS)), 'the words are a phrase');
+});

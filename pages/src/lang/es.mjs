@@ -165,6 +165,13 @@ export const ES = {
     'c.ramp-up': 'sube la potencia',
     'r.yes': 'Sí',
     'r.yes-all': 'Sí a todo',
+
+    'r.pick': '¿otra? elígela',
+    'p.setup': 'preparación: {names}',
+    'p.setup-check': 'preparación: revisa la bici',
+    'p.setup-q': '¿preparación?',
+    'p.go': 'Preparar ya',
+    'p.running': 'preparando…',
     'c.join-min': 'entra en {n|minuto|minutos}',
     'c.join-1min': 'entra en 1 minuto',
     'c.join-now': 'entra ya: {n} segundos',

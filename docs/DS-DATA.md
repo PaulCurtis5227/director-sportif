@@ -43,6 +43,16 @@ the words get tried on a real ride and may change.
 **level**: `null` (fine) | `'warn'` (yellow) | `'alarm'` (red), from the DS's own ranges (today's tile defaults,
 below). A display may override them with the rider's own thresholds.
 
+## How it travels
+
+- **To the Grid on the same PC:** a BroadcastChannel (`director-sportif/v1`, ds-data.mjs CHANNEL), instant. It only reaches
+  pages in the same browser, so Sauce's windows on the PC.
+- **To any other device (v0.103.0):** the DS also puts the object on your own athlete data
+  (`rpc.updateAthleteData('self', {dsData})`, ds-data.mjs DS_ATHLETE_KEY), so it rides Sauce's `athlete/self` and your
+  `nearby` entry to a page opened from Sauce's web server (a phone on the home Wi-Fi). About 1.5 KB a tick. A display uses
+  it only while the channel is silent, and only while its `ts` keeps changing (the PC's clock, so not compared with the
+  display's); the DS clears it when its window closes. Recordings leave it out (capture.mjs).
+
 ## The meters
 
 Common states, used by every meter with nothing to read: `alone` (no group) · `settling` (just teleported)

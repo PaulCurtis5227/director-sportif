@@ -17,12 +17,17 @@
  */
 
 export const REMINDER_ITEMS = [
-    {id: 'bike', key: 'reminderBike', label: 'Correct bike', hint: 'the bike you set in the You tab: is it the one in Zwift?'},
-    {id: 'wheels', key: 'reminderWheels', label: 'Correct wheels', hint: 'the wheels you set in the You tab: are they the ones in Zwift?'},
+    {id: 'bike', key: 'reminderBike', label: 'Correct bike', hint: 'the bike you set in the You tab: is it the one in Zwift? Not it: pick yours from its list'},
+    {id: 'wheels', key: 'reminderWheels', label: 'Correct wheels', hint: 'the wheels you set in the You tab: are they the ones in Zwift? Not them: pick yours from its list'},
     {id: 'card', key: 'reminderCard', label: 'Race card', hint: 'the race card the director loaded for this route, by name: the right one?'},
     {id: 'hr', key: 'reminderHr', label: 'Heart rate', hint: 'your heart rate now: is the strap on and paired?'},
     {id: 'jersey', key: 'reminderJersey', label: 'Correct jersey', hint: 'your team kit, if the race asks for it'},
 ];
+// the bike and wheels reminders carry their setting's list (2026-12-25, the user: "the pen reminder said tt, but what
+// was I supposed to do about it"; "if you don't think you are on a tt bike go fix it. And maybe here is a way to do so"):
+// a pick sets it and answers the reminder. The spoken words stay the question; the screen adds PICK_WORDS
+export const PICK_SETTING = {bike: 'bike', wheels: 'wheels'};
+export const PICK_WORDS = 'not it? pick yours';
 export const REMINDER_OWN_KEY = 'reminderOwn';   // your own reminders, one per line
 export const REPEAT_S = 30;
 // Yes waits this long after each reminder appears (the user, 2026-12-09: fixed order "with the delay": the order is the

@@ -41,9 +41,13 @@
             <div class="text"></div>
             <div class="row"><select title="Your bike type"></select><button class="ok">Right</button></div>
         </div>
+        <!-- the pen setup (pen-setup.mjs, meters.mjs penUpdate): in the pen with the Garage Attendant, until Set up now -->
+        <div id="pen-setup" hidden title="Set up now: the Garage Attendant reads the bike you ride in Zwift's garage and puts on your race card's bike, wheels and kit (the event's own bike or jersey left out). Nothing runs until you press it">
+            <div class="row"><div class="text"></div><button class="go">Set up now</button></div>
+        </div>
         <!-- pen reminders (v0.92.0, meters.mjs reminderChecker): one at a time in the pen, until Yes; gone at the start -->
         <div id="reminder" hidden>
-            <div class="row"><div class="text"></div><button class="yes">Yes</button><button class="yes-all" hidden>Yes to all</button></div>
+            <div class="row"><div class="text"></div><select class="pick" hidden></select><button class="yes">Yes</button><button class="yes-all" hidden>Yes to all</button></div>
         </div>
         <!-- a rider in your race (you or a teammate) with no heart rate: stays until "I know" (meters.mjs hrChecker) -->
         <div id="hr-check" hidden title="Some races disqualify a rider with no heart rate, or halve their points"></div>

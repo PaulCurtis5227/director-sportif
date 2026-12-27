@@ -32,6 +32,48 @@ test('the card for the route you race, picked by itself; silent off its route an
     assert.equal(cards.call(s(2, 7300)), null, 'no card for that route');
 });
 
+test('onCard: the card an event\'s route settled on, or null (ga-card.mjs fills the Garage Attendant from it)', async () => {
+    const seen = [];
+    const cards = new RaceCards({fetchJSON, routeName: async id => ({1: 'Urumaze', 2: 'No Such Route'})[id], onCard: (c, r) => seen.push([c && c.route, r])});
+    cards.call({routeId: 1, eventDistance: 0, eventSubgroupId: 7});
+    await settle();
+    cards.call({routeId: 1, eventDistance: 100, eventSubgroupId: 7});
+    await settle();
+    cards.call({routeId: 2, eventDistance: 0, eventSubgroupId: 8});
+    await settle();
+    assert.deepEqual(seen, [['Urumaze', 1], [null, 2]], 'once per route');
+});
+
+test("a card naming the route's id is found at once: no wait for Sauce's route name (slow in the pen, 2026-12-25)", async () => {
+    const seen = [];
+    const card = {cardVersion: '1.4', id: 'mine', name: 'Mine', route: 'Tempus Fugit', routeId: 42, items: [{km: 1, kind: 'sprint', name: 'S', scored: true}]};
+    const cards = new RaceCards({fetchJSON, routeName: () => new Promise(() => {}), imported: () => [card], onCard: c => seen.push(c && c.id)});
+    cards.watch({routeId: 42, eventSubgroupId: 7, eventDistance: 0});
+    await settle();
+    assert.deepEqual(seen, ['mine']);
+    cards.watch({routeId: 43, eventSubgroupId: 0});
+    await settle();
+    assert.deepEqual(seen, ['mine'], 'not in an event: no lookup');
+});
+
+test("in the pen, the event subgroup's route: Zwift's state keeps the free ride's for ~30 s (12-24 Crepe Escape: 32 s)", async () => {
+    const seen = [];
+    const card = {cardVersion: '1.4', id: 'crepe', name: 'Crepe', route: 'X', routeId: 3141079998, items: [{km: 1, kind: 'sprint', name: 'S', scored: true}]};
+    const routes = new Map([[7533445, 3141079998]]);
+    const cards = new RaceCards({fetchJSON, routeName: async () => null, imported: () => [card], eventRoute: sg => routes.get(sg) ?? null,
+                                 onCard: c => seen.push(c && c.id)});
+    const pen = {eventSubgroupId: 7533445, routeId: 2474227587, eventDistance: 0};   // still the free ride's route
+    cards.watch(pen);
+    await settle();
+    assert.deepEqual(seen, ['crepe']);
+    cards.call(pen);
+    cards.watch({...pen, routeId: 3141079998});
+    await settle();
+    assert.deepEqual(seen, ['crepe'], 'no flip to the free ride\'s route and back');
+    assert.equal(cards.routeOf({eventSubgroupId: 99, routeId: 5}), 5, 'subgroup not looked up yet: the state\'s');
+    assert.equal(cards.routeOf({eventSubgroupId: 0, routeId: 5}), null, 'not in an event');
+});
+
 test('card calls in words, with seconds; your plan and the power-up you hold', async () => {
     const cards = new RaceCards({fetchJSON, routeName: async () => 'Urumaze',
                                  planFor: () => ({'15|Tidepool Sprint Reverse': {plan: 'position'}, '9.3|Castle to Castle virtual arch': {power: 'keep'}})});

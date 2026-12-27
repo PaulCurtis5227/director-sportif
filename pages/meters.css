@@ -395,7 +395,7 @@ html[data-theme="transparent-dark"] .tile {
 }
 
 /* a rider with no heart rate (meters.mjs hrChecker): red until acknowledged */
-#hr-check, #gap-note, #keep-note, #setup-note, #reminder {
+#hr-check, #gap-note, #keep-note, #setup-note, #reminder, #pen-setup {
     margin: 0.3em 0.4em 0;
     padding: 0.3em 0.5em;
     border-radius: 0.3em;
@@ -440,16 +440,16 @@ html[data-theme="transparent-dark"] .tile {
 }
 
 /* a pen reminder (meters.mjs reminderChecker): blue, a question to answer before the start */
-#reminder {
+#reminder, #pen-setup {
     background: #277da1;
     color: #fff;
 }
 
-#hr-check[hidden], #gap-note[hidden], #keep-note[hidden], #setup-note[hidden], .setup-missing[hidden], #reminder[hidden], #reminder button[hidden] {
+#hr-check[hidden], #gap-note[hidden], #keep-note[hidden], #setup-note[hidden], .setup-missing[hidden], #reminder[hidden], #reminder button[hidden], #pen-setup[hidden], #pen-setup button[hidden] {
     display: none;
 }
 
-#hr-check .row, #gap-note .row, #keep-note .row, #setup-note .row, #reminder .row {
+#hr-check .row, #gap-note .row, #keep-note .row, #setup-note .row, #reminder .row, #pen-setup .row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -460,7 +460,7 @@ html[data-theme="transparent-dark"] .tile {
     margin-top: 0.3em;
 }
 
-#hr-check .text, #gap-note .text, #keep-note .text, #setup-note .text, #reminder .text {
+#hr-check .text, #gap-note .text, #keep-note .text, #setup-note .text, #reminder .text, #pen-setup .text {
     flex: 1 1 14em;
     font-weight: 600;
 }
@@ -469,7 +469,22 @@ html[data-theme="transparent-dark"] .tile {
     opacity: 0.45;
 }
 
-#hr-check button, #gap-note button, #keep-note button, #setup-note button, #reminder button {
+/* the bike / wheels reminder's list (2026-12-25): pick yours, it sets it and answers */
+#reminder select.pick {
+    flex: 0 1 auto;
+    max-width: 14em;
+    margin-left: 0.4em;
+    background: #123;
+    color: #fff;
+    border: 1px solid #6af;
+    border-radius: 3px;
+    font: inherit;
+}
+#reminder select.pick[hidden] {
+    display: none;
+}
+
+#hr-check button, #gap-note button, #keep-note button, #setup-note button, #reminder button, #pen-setup button {
     flex: 0 0 auto;
     font-weight: 600;
 }
@@ -721,6 +736,14 @@ svg.gray .lv-draft-track { fill: #ffffff06; stroke: #ffffff22; }
 #settings .lang-note { grid-column: 2 / -1; font-size: 0.8em; color: #fb4; margin-top: -0.2em; }
 #settings .lang-play, #settings .lang-undo { padding: 0 0.4em; min-width: 2em; }
 
+/* Recent recordings (v0.103.1): the Record tab's list of kept recordings, Save again on each */
+#settings .recent-box { margin-top: 0.8em; }
+#settings .recent-list { display: flex; flex-direction: column; gap: 0.3em; margin: 0.4em 0; }
+#settings .recent-row { display: flex; gap: 0.5em; align-items: center; justify-content: space-between;
+    border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; padding: 0.25em 0.5em; }
+#settings .recent-tools { display: flex; gap: 0.4em; align-items: center; }
+#settings .recent-status { opacity: 0.8; font-size: 0.9em; }
+
 /* Your marks (v0.84.0): the Record tab's list (v0.93.0; was Experimental) */
 #settings .mark-list { display: flex; flex-direction: column; gap: 0.6em; margin: 0.4em 0; }
 #settings .mark-row { border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; padding: 0.4em 0.5em; }
@@ -756,3 +779,10 @@ svg.gray .lv-draft-track { fill: #ffffff06; stroke: #ffffff22; }
     flex-wrap: wrap;
     overflow-x: visible;
 }
+
+/* the card's setups (ga-card.mjs): a bike and its wheels per row, then the kit */
+.settings-page #race-card .card-setups { margin: 0.6em 0; }
+.settings-page #race-card .card-setup-row { display: flex; gap: 0.8em; flex-wrap: wrap; margin: 0.25em 0; }
+.settings-page #race-card .card-setup-row label { display: flex; gap: 0.4em; align-items: center; }
+.settings-page #race-card .card-setup-lines { margin: 0.4em 0 0 1.2em; padding: 0; }
+.settings-page #race-card .card-setup-reset { margin-left: 0.5em; }

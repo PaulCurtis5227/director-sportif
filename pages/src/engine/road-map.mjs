@@ -515,7 +515,7 @@ export const xyAtMeters = (road, m) => alongRoad(road, m, '_xys');
  * been through, it stops there (open). Where a road ends and nobody has been through, a junction whose roads all stay
  * flat or go down is the top (JUNCTION_FLAT_M), else open.
  */
-export function profileAheadOnMap(roadMap, s, maxM, zToAlt, {route = null, stepM = 10, traffic = null} = {}) {
+export function profileAheadOnMap(roadMap, s, maxM, zToAlt, {route = null, stepM = 10, traffic = null, joinLegs = true} = {}) {
     const road = roadMap.road(s.courseId, s.roadId);
     const p = roadPercent(s);
     if (!road || p == null || typeof zToAlt !== 'function') return null;
@@ -553,6 +553,7 @@ export function profileAheadOnMap(roadMap, s, maxM, zToAlt, {route = null, stepM
         const dir = leg.toM >= leg.fromM ? 1 : -1;
         let span = Math.abs(leg.toM - leg.fromM);
         let next = null, blind = false;
+        if (!offRoute && legs.length && joinLegs) span = joinAt(leg, dir, span, legs[0]);   // joinLegs false: research only
         if (offRoute) {
             for (const x of roadMap.junctionsAlong(s.courseId, leg.road).map(m => (m - leg.fromM) * dir)
                 .filter(x => x > JUNCTION_SKIP_M && x < span - 1).sort((a, b) => a - b)) {
@@ -641,6 +642,30 @@ export class RoadTraffic {
     moved(courseId, a, aRev, b, bRev) {
         return this.moves.get(`${courseId}:${a}:${aRev ? 1 : 0}>${b}:${bRev ? 1 : 0}`) || 0;
     }
+}
+
+/*
+ * Where a route leaves this leg for the next (v0.103.2 + EM v0.79.3; 12-21, the user: "calls for bends should include actual
+ * intersection turns"): Zwift's route sections overlap at junctions, a road's section running up to 9.5 m past the
+ * point where the next road's starts (research/2026-12-21/junction-joints.mjs: 8 of 15 joints, the next start 0.1–1.7 m
+ * from the leg's line), and walking to the end and back made a 180° hairpin there: called the wrong way, and the real
+ * turn lost behind it. The leg ends at its point nearest the next start (its last JOIN_LOOK_M), when that is within
+ * JOIN_NEAR_M of it.
+ */
+export const JOIN_LOOK_M = 30;
+export const JOIN_NEAR_M = 3;
+export function joinAt(leg, dir, span, next) {
+    if (!next || !next.road || !Number.isFinite(next.fromM)) return span;
+    const s = xyAtMeters(next.road, next.fromM);
+    if (!s) return span;
+    let bx = span, bd = Infinity;
+    for (let x = span; x >= Math.max(0, span - JOIN_LOOK_M); x -= 0.5) {
+        const q = xyAtMeters(leg.road, leg.fromM + dir * x);
+        if (!q) continue;
+        const d = Math.hypot(q[0] - s[0], q[1] - s[1]) / 100;
+        if (d < bd - 1e-6) { bd = d; bx = x; }
+    }
+    return bd <= JOIN_NEAR_M ? bx : span;
 }
 
 export const JUNCTION_M = 15;        // a road within this (3D, m) of a road's end leaves from that junction

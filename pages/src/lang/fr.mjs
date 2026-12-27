@@ -184,4 +184,11 @@ export const FR = {
     "c.ramp-up": "monte en puissance",
     "r.yes": "Oui",
     "r.yes-all": "Oui à tout",
+
+    "r.pick": "pas ça ? choisis le tien",
+    "p.setup": "préparation : {names}",
+    "p.setup-check": "préparation : vérifier le vélo",
+    "p.setup-q": "préparation ?",
+    "p.go": "Préparer",
+    "p.running": "préparation…",
 };
